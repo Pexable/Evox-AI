@@ -2,7 +2,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models_memory import UserMemory
+from app.db.models import UserMemory
 
 ALLOWED_CATEGORIES = {"preference", "dislike", "project", "note"}
 
