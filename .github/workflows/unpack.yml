@@ -1,1 +1,44 @@
-,
+name: Unpack uploaded zip
+
+# Phone-friendly helper: upload a .zip to the repo root with the GitHub website,
+# then run this workflow. It unzips the files and commits them for you.
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_name:
+        description: "Name of the zip file in the repository root"
+        required: true
+        default: "evox-phase1.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip
+        env:
+          ZIP_NAME: ${{ inputs.zip_name }}
+        run: |
+          set -e
+          if [ ! -f "$ZIP_NAME" ]; then
+            echo "ERROR: '$ZIP_NAME' not found in the repository root. Files here:"
+            ls -la
+            exit 1
+          fi
+          unzip -o "$ZIP_NAME" -x "__MACOSX/*"
+          rm -f "$ZIP_NAME"
+
+      - name: Commit and push
+        env:
+          ZIP_NAME: ${{ inputs.zip_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack $ZIP_NAME" || echo "Nothing to commit"
+          git push
