@@ -88,3 +88,56 @@ Flutter-এর Admin Panel Phase 2-তে আসছে। এখন Swagger প�
 
 - সব কোড লেখা হয়েছে, কিন্তু আমার পরিবেশে প্যাকেজ ইনস্টল বন্ধ ছিল, তাই **pytest ও Flutter বিল্ড আমি চালাতে পারিনি**। Python কোডের সিনট্যাক্স ও পাসওয়ার্ড/টোকেন অংশ আলাদা করে চালিয়ে দেখেছি। বাকিটা GitHub Actions-এ প্রথমবার চলবে; ফেল করলে এরর পাঠান, লাইন ধরে ঠিক করব।
 - Termux-এ ইনস্টল এবং ফোনে APK ইনস্টল আপনার ফোনেই যাচাই হবে।
+
+---
+
+## ৮. Phase 2a আপডেট: Gemini চ্যাট
+
+### ক) GitHub আপডেট
+1. রিপোর রুটে **Add file → Upload files** → `evox-phase2.zip` → Commit।
+2. Actions → **Unpack uploaded zip** (লিংক: `/actions/workflows/unpack.yml`) → Run workflow → নামের ঘরে **`evox-phase2.zip`** লিখুন → Run।
+3. সবুজ হলে **Build APK** চালান (বট-কমিট নিজে থেকে বিল্ড চালায় না)।
+4. নতুন APK ইনস্টলের আগে **পুরনো EVOX AI অ্যাপ আনইনস্টল করুন** (প্রতিটি বিল্ডের সাইনিং কী আলাদা, তাই উপরে ইনস্টল হয় না)।
+
+### খ) Termux আপডেট
+Termux-এ সার্ভার চললে আগে **CTRL → c** দিয়ে থামান, তারপর:
+
+```
+cd ~/Evox-AI
+```
+```
+git checkout -- backend/requirements.txt
+```
+```
+git pull
+```
+```
+cd backend
+```
+```
+pip install -r requirements.txt
+```
+
+### গ) Gemini key বসানো (key শুধু সার্ভারে)
+নিচের লাইনে `PASTE_KEY` এর জায়গায় **নতুন** key বসান (পুরনোটা AI Studio থেকে Delete করুন):
+
+```
+echo "GEMINI_API_KEY=PASTE_KEY" >> .env
+```
+
+সার্ভার চালু:
+
+```
+termux-wake-lock
+```
+```
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+অ্যাপে **Chat with EVOX AI** চাপুন এবং একটি বার্তা পাঠান।
+
+### ঘ) সম্ভাব্য সমস্যা (Termux উইন্ডোতে লগ দেখা যায়)
+- `Gemini HTTP 404`: মডেলের নাম বদলেছে। `.env`-এর শেষে `GEMINI_MODEL=gemini-3.8-flash` যোগ করে সার্ভার আবার চালান।
+- `Gemini HTTP 403` বা `API key not valid`: key ভুল বা মুছে ফেলা হয়েছে।
+- `Gemini HTTP 429`: ফ্রি লিমিট শেষ, কিছুক্ষণ পরে চেষ্টা করুন।
+- অ্যাপে "No AI brain is configured": `.env`-এ `GEMINI_API_KEY` বসেনি বা সার্ভার আবার চালু করা হয়নি।

@@ -59,3 +59,30 @@ def reset_today(db: Session, user_id: int) -> None:
     if row:
         row.requests = 0
         row.tokens = 0
+
+
+def check(db: Session, user: User) -> None:
+    """Raises HTTP 429 if the user has no requests/tokens left today. Does not change anything."""
+    if user.role == "admin":
+        return
+    usage = usage_for(db, user)
+    if usage.requests_remaining <= 0:
+        raise api_error(
+            429, "quota_exceeded", "Your daily request limit is reached. Try again tomorrow."
+        )
+    if usage.tokens_remaining <= 0:
+        raise api_error(
+            429, "token_quota_exceeded", "Your daily token limit is reached. Try again tomorrow."
+        )
+
+
+def record(db: Session, user: User, requests: int = 1, tokens: int = 0) -> UsageOut:
+    """Adds real usage after the work is done. Never blocks (the work already happened)."""
+    row = get_usage_row(db, user.id)
+    if row is None:
+        row = UsageDaily(user_id=user.id, day=utc_today(), requests=0, tokens=0)
+        db.add(row)
+    row.requests += requests
+    row.tokens += tokens
+    db.commit()
+    return usage_for(db, user)

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 Email = Annotated[EmailStr, AfterValidator(lambda v: v.strip().lower())]
 Password = Annotated[str, Field(min_length=8, max_length=128)]
@@ -102,3 +102,36 @@ class AuditOut(BaseModel):
     target: str | None
     detail: str | None
     created_at: datetime
+
+
+# ---- chat ----
+ChatText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20000)]
+
+
+class ChatIn(BaseModel):
+    message: ChatText
+    conversation_id: int | None = None
+
+
+class MessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    role: str
+    content: str
+    created_at: datetime
+
+
+class ConversationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    updated_at: datetime
+
+
+class ChatOut(BaseModel):
+    conversation_id: int
+    title: str
+    reply: MessageOut
+    usage: UsageOut

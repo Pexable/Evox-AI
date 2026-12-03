@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     default_daily_request_limit: int = Field(default=100, ge=0)
     default_daily_token_limit: int = Field(default=100_000, ge=0)
 
+    # AI brains. Keys live ONLY on the server (.env). Leave empty to disable a brain.
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+    llm_timeout_seconds: int = Field(default=60, ge=5)
+    chat_history_messages: int = Field(default=20, ge=1, le=100)
+    max_message_chars: int = Field(default=4000, ge=1)
+
     login_max_attempts: int = Field(default=5, ge=1)
     login_window_seconds: int = Field(default=300, ge=1)
 

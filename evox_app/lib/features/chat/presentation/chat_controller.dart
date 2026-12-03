@@ -1,0 +1,82 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/error/app_exception.dart';
+import '../../../core/providers.dart';
+import '../../account/domain/account_models.dart';
+import '../../auth/presentation/auth_controller.dart';
+import '../domain/chat_models.dart';
+
+class ChatState {
+  const ChatState({
+    this.messages = const [],
+    this.conversationId,
+    this.sending = false,
+    this.error,
+    this.usage,
+  });
+
+  final List<ChatMessage> messages;
+  final int? conversationId;
+  final bool sending;
+  final String? error;
+  final UsageInfo? usage;
+}
+
+class ChatController extends Notifier<ChatState> {
+  @override
+  ChatState build() {
+    // A different signed-in user always starts with an empty chat.
+    ref.watch(authControllerProvider.select((s) => s.user?.id));
+    return const ChatState();
+  }
+
+  /// Returns true when the AI answered. On failure the typed message is
+  /// removed from the list again, so the page can put it back in the input.
+  Future<bool> send(String text) async {
+    final message = text.trim();
+    if (message.isEmpty || state.sending) return false;
+
+    final before = state.messages;
+    final conversationId = state.conversationId;
+    state = ChatState(
+      messages: [...before, ChatMessage(role: 'user', content: message)],
+      conversationId: conversationId,
+      sending: true,
+      usage: state.usage,
+    );
+
+    try {
+      final reply = await ref
+          .read(chatRepositoryProvider)
+          .send(message, conversationId: conversationId);
+      state = ChatState(
+        messages: [
+          ...state.messages,
+          ChatMessage(role: 'assistant', content: reply.reply),
+        ],
+        conversationId: reply.conversationId,
+        usage: reply.usage,
+      );
+      return true;
+    } on AppException catch (e) {
+      state = ChatState(
+        messages: before,
+        conversationId: conversationId,
+        error: e.message,
+        usage: state.usage,
+      );
+      if (e.isAuthProblem) {
+        await ref.read(authControllerProvider.notifier).sessionEnded(e.message);
+      }
+      return false;
+    }
+  }
+
+  void newChat() {
+    if (state.sending) return;
+    state = ChatState(usage: state.usage);
+  }
+}
+
+final chatControllerProvider =
+    NotifierProvider<ChatController, ChatState>(ChatController.new);

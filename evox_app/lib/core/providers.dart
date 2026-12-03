@@ -4,6 +4,8 @@ import '../features/account/data/account_repository_impl.dart';
 import '../features/account/domain/account_repository.dart';
 import '../features/auth/data/auth_repository_impl.dart';
 import '../features/auth/domain/auth_repository.dart';
+import '../features/chat/data/chat_repository_impl.dart';
+import '../features/chat/domain/chat_repository.dart';
 import 'network/api_client.dart';
 import 'storage/token_storage.dart';
 
@@ -34,4 +36,8 @@ final authRepositoryProvider = Provider<AuthRepository>(
 
 final accountRepositoryProvider = Provider<AccountRepository>(
   (ref) => AccountRepositoryImpl(ref.watch(apiClientProvider)),
+);
+
+final chatRepositoryProvider = Provider<ChatRepository>(
+  (ref) => ChatRepositoryImpl(ref.watch(apiClientProvider)),
 );

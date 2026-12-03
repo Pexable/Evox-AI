@@ -5,6 +5,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/providers.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../chat/presentation/chat_page.dart';
 import '../domain/account_models.dart';
 
 final meProvider = FutureProvider.autoDispose<MeInfo>(
@@ -84,6 +85,17 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const ChatPage()),
+                );
+                ref.invalidate(meProvider);
+              },
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const Text('Chat with EVOX AI'),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
               onPressed: _pinging ? null : _ping,
               icon: const Icon(Icons.wifi_tethering),
               label: Text(_pinging
@@ -92,8 +104,8 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
             const SizedBox(height: 24),
             const Text(
-              'Phase 1 foundation: sign-in, invitations, quotas and admin '
-              'controls work. Agent chat, voice and the planner arrive in the next phases.',
+              'Chat is live. Admin panel, memory, voice and the planner '
+              'arrive in the next phases.',
               textAlign: TextAlign.center,
             ),
           ],
