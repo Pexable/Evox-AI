@@ -26,6 +26,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="user", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
     daily_request_limit: Mapped[int] = mapped_column(Integer, default=50, nullable=False)
     daily_token_limit: Mapped[int] = mapped_column(Integer, default=100000, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -55,27 +56,38 @@ class Invite(Base):
     )
 
 
-class DailyUsage(Base):
-    __tablename__ = "daily_usage"
-    __table_args__ = (UniqueConstraint("user_id", "usage_date", name="uq_user_usage_date"),)
+class UsageDaily(Base):
+    __tablename__ = "usage_daily"
+    __table_args__ = (UniqueConstraint("user_id", "day", name="uq_user_usage_day"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    usage_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
-    request_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    token_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    day: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    requests: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class AllowedEmail(Base):
+    __tablename__ = "allowed_emails"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    invited_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
 
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    actor_user_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
+    actor: Mapped[str | None] = mapped_column(String(255), nullable=True)
     action: Mapped[str] = mapped_column(String(120), nullable=False)
+    target: Mapped[str | None] = mapped_column(String(255), nullable=True)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
