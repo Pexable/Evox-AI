@@ -25,6 +25,7 @@ def usage_for(db: Session, user: User) -> UsageOut:
         daily_token_limit=user.daily_token_limit,
         requests_remaining=max(0, user.daily_request_limit - requests),
         tokens_remaining=max(0, user.daily_token_limit - tokens),
+        unlimited=user.role == "admin",
     )
 
 

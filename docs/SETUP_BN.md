@@ -141,3 +141,43 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 - `Gemini HTTP 403` বা `API key not valid`: key ভুল বা মুছে ফেলা হয়েছে।
 - `Gemini HTTP 429`: ফ্রি লিমিট শেষ, কিছুক্ষণ পরে চেষ্টা করুন।
 - অ্যাপে "No AI brain is configured": `.env`-এ `GEMINI_API_KEY` বসেনি বা সার্ভার আবার চালু করা হয়নি।
+
+---
+
+## ৯. Phase 2b আপডেট: অ্যাপের ভেতরে Admin Panel
+
+এই আপডেটে নতুন কোনো প্যাকেজ নেই, তাই Termux-এ `pip install` লাগবে না।
+
+### ক) GitHub
+1. রিপোর রুটে **Add file → Upload files** → `evox-phase2b.zip` → Commit।
+2. `https://github.com/Pexable/Evox-AI/actions/workflows/unpack.yml` খুলে **Run workflow** → নামের ঘরে **`evox-phase2b.zip`** লিখে Run।
+3. সবুজ হলে `https://github.com/Pexable/Evox-AI/actions/workflows/build-apk.yml` থেকে **Build APK** চালান।
+4. পুরনো EVOX AI অ্যাপ **আনইনস্টল** করে Releases থেকে নতুন APK ইনস্টল করুন।
+
+### খ) Termux
+সার্ভার চলতে থাকলে **CTRL → c** দিয়ে থামান, তারপর:
+
+```
+cd ~/Evox-AI
+```
+```
+git pull
+```
+```
+cd backend
+```
+```
+termux-wake-lock
+```
+```
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+### গ) অ্যাপে পরীক্ষা
+1. অ্যাডমিন ইমেইল-পাসওয়ার্ড দিয়ে Sign in করুন। হোমে এখন **Requests today: N (no limit)** দেখাবে।
+2. **Admin panel** বাটন চাপুন। চারটি ট্যাব:
+   - **Users:** ইউজারে ট্যাপ করে দৈনিক লিমিট বদলানো, আজকের ইউজেজ রিসেট, Suspend/Activate। আপনার নিজের (Owner) সারিতে কোনো লিমিট নেই।
+   - **Invites:** ইমেইল ইনভাইট দেওয়া বা মুছে ফেলা। মুছলে ওই ইমেইলের অ্যাকাউন্ট থাকলে সেটা সাসপেন্ড হয়।
+   - **Activity:** কে কখন কী করেছে (UTC সময়)।
+   - **System:** কোন AI ব্রেইনে key বসানো আছে (key নিজে কখনো দেখানো হয় না)।
+3. পরীক্ষা: Invites থেকে একটা ইমেইল যোগ করুন, Activity ট্যাবে `allowlist.add` দেখা গেলে ঠিক আছে।

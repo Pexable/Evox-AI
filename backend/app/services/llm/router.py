@@ -16,6 +16,17 @@ class LLMRouter:
     def available(self) -> list[LLMProvider]:
         return [p for p in self._providers if p.is_configured()]
 
+    def describe(self) -> list[dict]:
+        """Status of every registered brain (never includes API keys)."""
+        return [
+            {
+                "name": p.name,
+                "configured": p.is_configured(),
+                "model": getattr(p, "model", None),
+            }
+            for p in self._providers
+        ]
+
     def generate(self, system: str, turns: list[ChatTurn]) -> LLMResult:
         providers = self.available()
         if not providers:

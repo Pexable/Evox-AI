@@ -54,6 +54,8 @@ class UsageOut(BaseModel):
     daily_token_limit: int
     requests_remaining: int
     tokens_remaining: int
+    # True for the owner/admin: limits are not enforced, usage is only counted.
+    unlimited: bool = False
 
 
 class MeOut(BaseModel):
@@ -135,3 +137,15 @@ class ChatOut(BaseModel):
     title: str
     reply: MessageOut
     usage: UsageOut
+
+
+# ---- admin: system info ----
+class ProviderOut(BaseModel):
+    name: str
+    configured: bool
+    model: str | None = None
+
+
+class SystemOut(BaseModel):
+    app_name: str
+    providers: list[ProviderOut]

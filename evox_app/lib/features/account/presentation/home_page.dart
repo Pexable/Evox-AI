@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/providers.dart';
+import '../../admin/presentation/admin_page.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../chat/presentation/chat_page.dart';
 import '../domain/account_models.dart';
@@ -50,6 +51,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider);
+    final isAdmin = me.valueOrNull?.user.isAdmin ?? false;
 
     ref.listen(meProvider, (previous, next) {
       final error = next.error;
@@ -94,6 +96,16 @@ class _HomePageState extends ConsumerState<HomePage> {
               icon: const Icon(Icons.chat_bubble_outline),
               label: const Text('Chat with EVOX AI'),
             ),
+            if (isAdmin) ...[
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const AdminPage()),
+                ),
+                icon: const Icon(Icons.admin_panel_settings_outlined),
+                label: const Text('Admin panel'),
+              ),
+            ],
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _pinging ? null : _ping,
@@ -104,8 +116,8 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
             const SizedBox(height: 24),
             const Text(
-              'Chat is live. Admin panel, memory, voice and the planner '
-              'arrive in the next phases.',
+              'Chat and the admin panel are live. Memory, voice and the '
+              'planner arrive in the next phases.',
               textAlign: TextAlign.center,
             ),
           ],
@@ -140,13 +152,19 @@ class _AccountCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            Text('Requests today: ${usage.requestsToday} / ${usage.dailyRequestLimit}'),
-            const SizedBox(height: 4),
-            LinearProgressIndicator(value: usage.requestFraction),
-            const SizedBox(height: 12),
-            Text('Tokens today: ${usage.tokensToday} / ${usage.dailyTokenLimit}'),
-            const SizedBox(height: 4),
-            LinearProgressIndicator(value: usage.tokenFraction),
+            if (usage.unlimited) ...[
+              Text('Requests today: ${usage.requestsToday} (no limit)'),
+              const SizedBox(height: 4),
+              Text('Tokens today: ${usage.tokensToday} (no limit)'),
+            ] else ...[
+              Text('Requests today: ${usage.requestsToday} / ${usage.dailyRequestLimit}'),
+              const SizedBox(height: 4),
+              LinearProgressIndicator(value: usage.requestFraction),
+              const SizedBox(height: 12),
+              Text('Tokens today: ${usage.tokensToday} / ${usage.dailyTokenLimit}'),
+              const SizedBox(height: 4),
+              LinearProgressIndicator(value: usage.tokenFraction),
+            ],
           ],
         ),
       ),

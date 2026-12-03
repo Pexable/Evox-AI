@@ -6,6 +6,7 @@ class UsageInfo {
     required this.tokensToday,
     required this.dailyRequestLimit,
     required this.dailyTokenLimit,
+    this.unlimited = false,
   });
 
   factory UsageInfo.fromJson(Map<String, dynamic> json) => UsageInfo(
@@ -13,12 +14,16 @@ class UsageInfo {
         tokensToday: json['tokens_today'] as int,
         dailyRequestLimit: json['daily_request_limit'] as int,
         dailyTokenLimit: json['daily_token_limit'] as int,
+        unlimited: json['unlimited'] as bool? ?? false,
       );
 
   final int requestsToday;
   final int tokensToday;
   final int dailyRequestLimit;
   final int dailyTokenLimit;
+
+  /// True for the owner/admin: no limits apply.
+  final bool unlimited;
 
   double get requestFraction => dailyRequestLimit == 0
       ? 1.0

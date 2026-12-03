@@ -15,8 +15,11 @@ from app.schemas import (
     AllowedEmailIn,
     AllowedEmailOut,
     AuditOut,
+    ProviderOut,
+    SystemOut,
 )
 from app.services import audit, auth_service, quota_service
+from app.services.llm.router import LLMRouter, get_llm_router
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -102,6 +105,10 @@ def update_user(
     user = _get_target(db, user_id)
     if user.role == "admin" and changes.get("status") == "suspended":
         raise api_error(400, "cannot_suspend_admin", "The owner account cannot be suspended.")
+    if user.role == "admin" and (
+        "daily_request_limit" in changes or "daily_token_limit" in changes
+    ):
+        raise api_error(400, "admin_no_limits", "The owner account has no limits.")
     for field, value in changes.items():
         setattr(user, field, value)
     if changes.get("status") == "suspended":
@@ -131,3 +138,13 @@ def list_audit(
     db: Session = Depends(get_db),
 ):
     return db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(limit)).all()
+
+
+# ---------- system ----------
+@router.get("/system", response_model=SystemOut)
+def system_info(admin: User = Depends(require_admin), llm: LLMRouter = Depends(get_llm_router)):
+    """Which AI brains are registered and whether each has an API key on the server."""
+    return SystemOut(
+        app_name=get_settings().app_name,
+        providers=[ProviderOut(**p) for p in llm.describe()],
+    )

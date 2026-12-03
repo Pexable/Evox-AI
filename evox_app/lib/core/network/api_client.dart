@@ -38,6 +38,24 @@ class ApiClient {
   Future<Map<String, dynamic>> get(String path) =>
       _send(() => _dio.get<dynamic>(path));
 
+  /// For endpoints that answer with a JSON array.
+  Future<List<dynamic>> getList(String path) async {
+    try {
+      final response = await _dio.get<dynamic>(path);
+      final body = response.data;
+      return body is List ? body : <dynamic>[];
+    } on DioException catch (e) {
+      throw _toException(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> patch(String path, {Object? data}) =>
+      _send(() => _dio.patch<dynamic>(path, data: data));
+
+  Future<void> delete(String path) async {
+    await _send(() => _dio.delete<dynamic>(path));
+  }
+
   Future<Map<String, dynamic>> post(
     String path, {
     Object? data,

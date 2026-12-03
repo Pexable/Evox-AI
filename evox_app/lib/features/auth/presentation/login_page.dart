@@ -63,7 +63,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ],
       ),
     );
-    input.dispose();
     if (result != null) {
       await ref.read(authControllerProvider.notifier).changeServerUrl(result);
     }

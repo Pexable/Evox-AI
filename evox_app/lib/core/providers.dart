@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/account/data/account_repository_impl.dart';
 import '../features/account/domain/account_repository.dart';
+import '../features/admin/data/admin_repository_impl.dart';
+import '../features/admin/domain/admin_repository.dart';
 import '../features/auth/data/auth_repository_impl.dart';
 import '../features/auth/domain/auth_repository.dart';
 import '../features/chat/data/chat_repository_impl.dart';
@@ -40,4 +42,8 @@ final accountRepositoryProvider = Provider<AccountRepository>(
 
 final chatRepositoryProvider = Provider<ChatRepository>(
   (ref) => ChatRepositoryImpl(ref.watch(apiClientProvider)),
+);
+
+final adminRepositoryProvider = Provider<AdminRepository>(
+  (ref) => AdminRepositoryImpl(ref.watch(apiClientProvider)),
 );
