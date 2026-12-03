@@ -146,26 +146,17 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
     if (title.isEmpty || content.isEmpty) return;
 
     final api = ref.read(apiClientProvider);
+    final payload = {
+      'category': category,
+      'title': title,
+      'content': content,
+      'is_confirmed': true,
+    };
+
     if (existing == null) {
-      await api.post(
-        '/api/v1/memories',
-        body: {
-          'category': category,
-          'title': title,
-          'content': content,
-          'is_confirmed': true,
-        },
-      );
+      await api.post('/api/v1/memories', data: payload);
     } else {
-      await api.patch(
-        '/api/v1/memories/${existing.id}',
-        body: {
-          'category': category,
-          'title': title,
-          'content': content,
-          'is_confirmed': true,
-        },
-      );
+      await api.patch('/api/v1/memories/${existing.id}', data: payload);
     }
 
     await _loadMemories();
