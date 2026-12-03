@@ -8,10 +8,10 @@ import '../../chat/presentation/chat_page.dart';
 import '../../memory/presentation/memory_page.dart';
 import '../domain/account_models.dart';
 
-final accountSummaryProvider = FutureProvider.autoDispose<AccountSummary>((ref) async {
+final accountSummaryProvider = FutureProvider.autoDispose<MeInfo>((ref) async {
   ref.watch(authControllerProvider);
   final repo = ref.watch(accountRepositoryProvider);
-  return repo.fetchSummary();
+  return repo.me();
 });
 
 class HomePage extends ConsumerWidget {
@@ -33,7 +33,7 @@ class HomePage extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'লগআউট',
-            onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+            onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
             icon: const Icon(Icons.logout),
           ),
         ],
@@ -75,6 +75,11 @@ class HomePage extends ConsumerWidget {
                 ),
               ),
               data: (summary) {
+                final usage = summary.usage;
+                final reqLimit =
+                    usage.unlimited ? '∞' : '${usage.dailyRequestLimit}';
+                final tokLimit =
+                    usage.unlimited ? '∞' : '${usage.dailyTokenLimit}';
                 final isAdmin = summary.user.role.toLowerCase() == 'admin' ||
                     (authState.user?.role.toLowerCase() == 'admin');
 
@@ -95,11 +100,11 @@ class HomePage extends ConsumerWidget {
                             Text('রোল: ${summary.user.role}'),
                             const SizedBox(height: 12),
                             Text(
-                              'আজকের রিকোয়েস্ট: ${summary.usage.requestsToday} / ${summary.user.dailyRequestLimit}',
+                              'আজকের রিকোয়েস্ট: ${usage.requestsToday} / $reqLimit',
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'আজকের টোকেন: ${summary.usage.tokensToday} / ${summary.user.dailyTokenLimit}',
+                              'আজকের টোকেন: ${usage.tokensToday} / $tokLimit',
                             ),
                           ],
                         ),
