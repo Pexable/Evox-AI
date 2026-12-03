@@ -1,7 +1,7 @@
 import pytest
 
 from app.main import app
-from app.services.llm.base import LLMError, LLMResult
+from app.services.llm.base import ChatTurn, LLMError, LLMResult
 from app.services.llm.router import LLMRouter, get_llm_router
 from tests.conftest import bearer, login
 
@@ -159,7 +159,7 @@ def test_list_read_and_delete(client, make_user, use_provider):
 def test_router_falls_back_to_second_brain(client):
     first = FakeProvider(error=LLMError("llm_timeout", "slow", 504))
     second = FakeProvider()
-    result = LLMRouter([first, second]).generate("sys", [])
+    result = LLMRouter([first, second]).generate("sys", [ChatTurn("user", "hi")])
     assert result.provider == "fake" and len(second.calls) == 1
 
 
@@ -167,7 +167,7 @@ def test_router_does_not_fall_back_on_auth_error(client):
     first = FakeProvider(error=LLMError("llm_auth", "bad key", 502))
     second = FakeProvider()
     with pytest.raises(LLMError) as exc:
-        LLMRouter([first, second]).generate("sys", [])
+        LLMRouter([first, second]).generate("sys", [ChatTurn("user", "hi")])
     assert exc.value.code == "llm_auth" and second.calls == []
 
 
