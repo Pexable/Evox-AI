@@ -15,6 +15,26 @@ class _FakeChatRepository implements ChatRepository {
 
   final bool fail;
   final sent = <String>[];
+  final deleted = <int>[];
+
+  @override
+  Future<List<ConversationSummary>> conversations() async => const [
+        ConversationSummary(
+          id: 5,
+          title: 'Old trip plan',
+          updatedAt: '2026-12-02T08:15:00',
+        ),
+      ];
+
+  @override
+  Future<List<ChatMessage>> messages(int conversationId) async => const [
+        ChatMessage(role: 'user', content: 'plan my trip'),
+        ChatMessage(role: 'assistant', content: 'Here is a plan.'),
+      ];
+
+  @override
+  Future<void> deleteConversation(int conversationId) async =>
+      deleted.add(conversationId);
 
   @override
   Future<ChatReply> send(String message, {int? conversationId}) async {
@@ -89,5 +109,33 @@ void main() {
 
     expect(find.text('The AI service returned an error.'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'hello'), findsOneWidget);
+  });
+
+  testWidgets('history lists saved chats and opens one', (tester) async {
+    await tester.pumpWidget(_app(_FakeChatRepository()));
+
+    await tester.tap(find.byTooltip('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Old trip plan'), findsOneWidget);
+
+    await tester.tap(find.text('Old trip plan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('plan my trip'), findsOneWidget);
+    expect(find.text('Here is a plan.'), findsOneWidget);
+  });
+
+  testWidgets('history can delete a chat after confirmation', (tester) async {
+    final repo = _FakeChatRepository();
+    await tester.pumpWidget(_app(repo));
+
+    await tester.tap(find.byTooltip('History'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(repo.deleted, [5]);
   });
 }

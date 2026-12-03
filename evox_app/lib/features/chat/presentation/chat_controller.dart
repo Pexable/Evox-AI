@@ -72,6 +72,34 @@ class ChatController extends Notifier<ChatState> {
     }
   }
 
+  /// Loads an old conversation from the server so the user can continue it.
+  Future<void> openConversation(int id) async {
+    if (state.sending) return;
+    try {
+      final messages = await ref.read(chatRepositoryProvider).messages(id);
+      state = ChatState(
+        messages: messages,
+        conversationId: id,
+        usage: state.usage,
+      );
+    } on AppException catch (e) {
+      state = ChatState(
+        messages: state.messages,
+        conversationId: state.conversationId,
+        error: e.message,
+        usage: state.usage,
+      );
+      if (e.isAuthProblem) {
+        await ref.read(authControllerProvider.notifier).sessionEnded(e.message);
+      }
+    }
+  }
+
+  /// Call after a conversation was deleted on the server.
+  void conversationDeleted(int id) {
+    if (state.conversationId == id) newChat();
+  }
+
   void newChat() {
     if (state.sending) return;
     state = ChatState(usage: state.usage);

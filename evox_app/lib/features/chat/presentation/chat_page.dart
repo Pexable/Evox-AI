@@ -5,6 +5,7 @@ import '../../../core/config/app_config.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../domain/chat_models.dart';
 import 'chat_controller.dart';
+import 'history_page.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key});
@@ -64,6 +65,20 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       appBar: AppBar(
         title: const Text('${AppConfig.appName} Chat'),
         actions: [
+          IconButton(
+            tooltip: 'History',
+            icon: const Icon(Icons.history),
+            onPressed: chat.sending
+                ? null
+                : () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const HistoryPage(),
+                      ),
+                    );
+                    _scrollToBottom();
+                  },
+          ),
           IconButton(
             tooltip: 'New chat',
             icon: const Icon(Icons.add_comment_outlined),

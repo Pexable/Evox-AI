@@ -4,7 +4,7 @@
 
 Self-learning, context-aware AI agent platform: Flutter Android app + FastAPI backend.
 
-## Status: Phase 1 (Foundation) + 2a (Gemini chat) + 2b (Admin panel)
+## Status: Phase 1 (Foundation) + 2a (Gemini chat) + 2b (Admin panel) + 2c (chat history)
 
 | Area | Included |
 |---|---|
@@ -14,7 +14,7 @@ Self-learning, context-aware AI agent platform: Flutter Android app + FastAPI ba
 | Quota | Daily request/token counters (UTC day), HTTP 429 when exceeded, admin never blocked |
 | Security | PBKDF2 password hashing, login/register rate limiting, no secrets in the app |
 | Flutter | Clean Architecture + Riverpod: login/register, session restore, secure token storage, server address setting, usage view, quota-gated connection test |
-| Chat (2a) | Gemini adapter behind an LLM router (Claude/OpenAI adapters plug into the same interface), conversations + messages, quota check before the call and real token usage recorded after it, AI failures cost nothing; Flutter chat screen |
+| Chat (2a) | Gemini adapter behind an LLM router (Claude/OpenAI adapters plug into the same interface), conversations + messages, quota check before the call and real token usage recorded after it, AI failures cost nothing; Flutter chat screen with saved history (open, continue, delete old chats) |
 | Admin panel (2b) | In the app (owner only): users with limits/suspend/reset usage, invitations, activity log, AI-brain status. The owner has no usage limits (usage is still counted). |
 | CI | `backend-tests` + `build-apk` jobs; APK published on the Releases page |
 
