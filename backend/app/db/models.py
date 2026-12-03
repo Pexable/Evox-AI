@@ -5,6 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.timeutil import utcnow
 from app.db.session import Base
+from app.db.models_memory import UserMemory  # noqa: F401
 
 
 class User(Base):
