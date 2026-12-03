@@ -1,0 +1,90 @@
+# EVOX AI — Phase 1 সেটআপ (শুধু Android ফোন দিয়ে)
+
+> সব কমান্ড/ফাইলের নাম হুবহু কপি করবেন। কোনো ধাপে এরর এলে **শেষ ২০–৩০ লাইনের এরর** আমাকে পাঠান।
+
+## ১. GitHub-এ কোড তোলা
+
+1. ফোনের Chrome-এ github.com খুলুন → নতুন রিপো বানান: নাম `evox-ai`, **"Add a README file" টিক দিন**।
+2. রিপো পেজে **Add file → Upload files** চাপুন (বাটন না দেখলে Chrome মেনু থেকে **Desktop site** অন করুন)।
+3. `evox-phase1.zip` ফাইলটি সিলেক্ট করে আপলোড দিন → **Commit changes**।
+4. এবার দুটি workflow ফাইল হাতে বানাতে হবে (GitHub নিরাপত্তার কারণে zip থেকে এগুলো নিজে বসাতে দেয় না):
+   - **Add file → Create new file**
+   - নামের ঘরে লিখুন: `.github/workflows/unpack.yml`
+   - নিচের বড় ঘরে `unpack.yml` ফাইলের পুরো লেখা পেস্ট করুন → **Commit changes**
+   - একইভাবে নাম `.github/workflows/build-apk.yml` দিয়ে `build-apk.yml`-এর লেখা পেস্ট করুন → Commit।
+5. **Actions** ট্যাব → বামে **Unpack uploaded zip** → **Run workflow** → zip নাম `evox-phase1.zip` রেখে সবুজ **Run workflow**।
+   - ১ মিনিটের মধ্যে সবুজ টিক এলে রিপোতে `backend/`, `evox_app/`, `docs/` ফোল্ডার দেখবেন।
+
+## ২. APK বানানো ও টেস্ট চালানো
+
+1. **Actions → Build APK → Run workflow**।
+2. ১০–১৫ মিনিট অপেক্ষা করুন। দুটি জব চলবে: `backend-tests` ও `build-apk`।
+3. দুটোই সবুজ হলে রিপোর ডান পাশে **Releases → EVOX AI build 1 → app-release.apk** ডাউনলোড করে ইনস্টল করুন (Chrome-কে "Install unknown apps" অনুমতি দিতে হবে)।
+4. লাল হলে: লাল জবটি খুলুন → যে ধাপে ❌ আছে সেটি খুলুন → শেষ ২০–৩০ লাইন কপি করে আমাকে দিন।
+
+## ৩. ব্যাকএন্ড ফোনেই চালানো (Termux)
+
+Termux **F-Droid** থেকে ইনস্টল করুন (Play Store-এরটা পুরনো)। তারপর:
+
+```
+pkg update -y
+pkg install -y python git rust binutils clang make libffi openssl
+git clone https://github.com/YOUR_USERNAME/evox-ai.git
+cd evox-ai/backend
+pip install -r requirements.txt
+```
+
+- রিপো private হলে `git clone` এ পাসওয়ার্ড চাইবে; তখন GitHub → Settings → Developer settings → Personal access tokens থেকে টোকেন বানিয়ে ইউজারনেমের জায়গায় টোকেন দিন। (এই রিপোতে কোনো সিক্রেট নেই — `.env` গিট থেকে বাদ।)
+- `pip install` প্রথমবার ১০–২০ মিনিট লাগতে পারে (pydantic-core Termux-এ নিজে কম্পাইল হয়)। **এটা আমি এখানে টেস্ট করতে পারিনি**, তাই ফেল করলে এরর পাঠান।
+
+`.env` ফাইল বানান (নিজের ইমেইল ও পাসওয়ার্ড বসান; পাসওয়ার্ড কমপক্ষে ১০ অক্ষর):
+
+```
+cp .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+nano .env
+```
+
+`nano`-তে `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `JWT_SECRET` (উপরের কমান্ডের আউটপুট) বদলান। সেভ: **CTRL → x → y → Enter** (Termux-এর CTRL বাটন এক্সট্রা কী সারিতে)।
+
+সার্ভার চালু:
+
+```
+termux-wake-lock
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+ব্রাউজারে `http://127.0.0.1:8000/health` খুললে `{"status":"ok",...}` দেখা গেলে সার্ভার ঠিক আছে। Termux বন্ধ করলে সার্ভারও বন্ধ হয়।
+
+## ৪. অ্যাপে প্রথম লগইন
+
+1. EVOX AI অ্যাপ খুলুন। সার্ভার ঠিকানা ডিফল্ট `http://127.0.0.1:8000` (ফোনেই সার্ভার থাকলে বদলাতে হবে না)।
+2. **আপনার `ADMIN_EMAIL` ও `ADMIN_PASSWORD`** দিয়ে **Sign in**। (অ্যাডমিন অ্যাকাউন্ট সার্ভার চালুর সময় নিজে তৈরি হয়; Register দিয়ে বানানো যায় না।)
+3. হোমে **Test server connection** চাপলে "Server replied OK" আসবে।
+
+## ৫. ইউজার ইনভাইট, লিমিট, সাসপেন্ড (Phase 1-এ ব্রাউজার দিয়ে)
+
+Flutter-এর Admin Panel Phase 2-তে আসছে। এখন Swagger পেজ দিয়ে করুন:
+
+1. Chrome-এ `http://127.0.0.1:8000/docs` খুলুন।
+2. **POST /api/v1/auth/login** → Try it out → ইমেইল/পাসওয়ার্ড দিয়ে Execute → রেসপন্স থেকে `access_token` কপি করুন।
+3. ওপরে **Authorize** → টোকেন পেস্ট → Authorize (টোকেন ৩০ মিনিট চলে; পরে আবার লগইন করে নতুন টোকেন)।
+4. কাজ:
+   - ইনভাইট: **POST /api/v1/admin/allowed-emails** → `{"email":"friend@gmail.com"}`
+   - ইউজার তালিকা: **GET /api/v1/admin/users**
+   - সাসপেন্ড: **PATCH /api/v1/admin/users/{user_id}** → `{"status":"suspended"}` (আবার চালু: `"active"`)
+   - লিমিট: ঐ একই PATCH-এ `{"daily_request_limit": 50, "daily_token_limit": 20000}`
+   - আজকের ইউজেজ রিসেট: **POST /api/v1/admin/users/{user_id}/reset-usage**
+5. ইনভাইট পাওয়া ব্যক্তি অ্যাপে **"I was invited: create account"** দিয়ে অ্যাকাউন্ট খুলবে। ইনভাইট ছাড়া ইমেইল পরিষ্কার মেসেজসহ আটকে যায়।
+
+## ৬. নিরাপত্তা নোট
+
+- API key / JWT secret শুধু সার্ভারের `.env`-এ থাকে; অ্যাপে কোনো সিক্রেট নেই। `.env` কখনো GitHub-এ তুলবেন না (`.gitignore`-এ বাদ আছে)।
+- অ্যাডমিন চেক সার্ভারে হয় (ডাটাবেসের role + `ADMIN_EMAIL` মিল)। সাসপেন্ড করলে ইউজারের চালু টোকেনও সঙ্গে সঙ্গে অচল হয়।
+- অ্যাপ এখন `http://` সার্ভারে কথা বলতে পারে (ফোনের লোকাল সার্ভারের জন্য)। ইন্টারনেটে সার্ভার দিলে **অবশ্যই `https://`** ব্যবহার করবেন।
+- লগইনে ভুল পাসওয়ার্ড ৫ বার হলে ৫ মিনিট আটকে যায়। এই লিমিটার একটি সার্ভার প্রসেসের জন্য।
+
+## ৭. যা এখনো টেস্ট হয়নি (সৎ তালিকা)
+
+- সব কোড লেখা হয়েছে, কিন্তু আমার পরিবেশে প্যাকেজ ইনস্টল বন্ধ ছিল, তাই **pytest ও Flutter বিল্ড আমি চালাতে পারিনি**। Python কোডের সিনট্যাক্স ও পাসওয়ার্ড/টোকেন অংশ আলাদা করে চালিয়ে দেখেছি। বাকিটা GitHub Actions-এ প্রথমবার চলবে; ফেল করলে এরর পাঠান, লাইন ধরে ঠিক করব।
+- Termux-এ ইনস্টল এবং ফোনে APK ইনস্টল আপনার ফোনেই যাচাই হবে।

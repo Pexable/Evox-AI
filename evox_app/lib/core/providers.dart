@@ -1,0 +1,37 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../features/account/data/account_repository_impl.dart';
+import '../features/account/domain/account_repository.dart';
+import '../features/auth/data/auth_repository_impl.dart';
+import '../features/auth/domain/auth_repository.dart';
+import 'network/api_client.dart';
+import 'storage/token_storage.dart';
+
+final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
+
+/// Overridden in main() with the saved (or default) server address.
+final initialServerUrlProvider = Provider<String>(
+  (ref) => throw UnimplementedError('initialServerUrlProvider must be overridden'),
+);
+
+final serverUrlProvider = StateProvider<String>(
+  (ref) => ref.watch(initialServerUrlProvider),
+);
+
+final apiClientProvider = Provider<ApiClient>(
+  (ref) => ApiClient(
+    serverUrl: ref.watch(serverUrlProvider),
+    storage: ref.watch(tokenStorageProvider),
+  ),
+);
+
+final authRepositoryProvider = Provider<AuthRepository>(
+  (ref) => AuthRepositoryImpl(
+    ref.watch(apiClientProvider),
+    ref.watch(tokenStorageProvider),
+  ),
+);
+
+final accountRepositoryProvider = Provider<AccountRepository>(
+  (ref) => AccountRepositoryImpl(ref.watch(apiClientProvider)),
+);
