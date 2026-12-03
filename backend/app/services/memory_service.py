@@ -108,9 +108,6 @@ def build_memory_system_block(db: Session, user_id: int) -> str:
 
 
 def extract_explicit_memory_from_message(message: str) -> tuple[str, str, str] | None:
-    """
-    ইউজার সরাসরি 'মনে রাখো', 'পছন্দ', 'অপছন্দ' ইত্যাদি বললে (category, title, content) ফেরত দেয়।
-    """
     text = message.strip()
     if not text or len(text) > 500:
         return None
