@@ -35,7 +35,7 @@ class AgentActions {
 
   /// Returns true when the phone accepted the action.
   static Future<bool> run(AgentAction action) async {
-    final uri = _toUri(action);
+    final uri = toUri(action);
     if (uri == null) return false;
     try {
       return await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -44,7 +44,8 @@ class AgentActions {
     }
   }
 
-  static Uri? _toUri(AgentAction action) {
+  /// The link for simple tools (search, maps, open_url). Null = not supported.
+  static Uri? toUri(AgentAction action) {
     final arg = action.arg;
     if (arg.isEmpty) return null;
     switch (action.tool) {

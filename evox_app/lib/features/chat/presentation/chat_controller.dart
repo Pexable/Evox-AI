@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/agent/agent_actions.dart';
+import '../../../core/agent/agent_runner.dart';
+import '../../../core/agent/contact_match.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/providers.dart';
 import '../../account/domain/account_models.dart';
@@ -14,6 +16,8 @@ class ChatState {
     this.sending = false,
     this.error,
     this.usage,
+    this.pendingCall,
+    this.notice,
   });
 
   final List<ChatMessage> messages;
@@ -21,6 +25,12 @@ class ChatState {
   final bool sending;
   final String? error;
   final UsageInfo? usage;
+
+  /// A call that waits for the user's confirmation.
+  final PendingCall? pendingCall;
+
+  /// A short message about the last phone action (shown once).
+  final String? notice;
 }
 
 class ChatController extends Notifier<ChatState> {
@@ -62,8 +72,8 @@ class ChatController extends Notifier<ChatState> {
         conversationId: reply.conversationId,
         usage: reply.usage,
       );
-      for (final action in parsed.actions) {
-        await AgentActions.run(action);
+      if (parsed.actions.isNotEmpty) {
+        await _runActions(parsed.actions);
       }
       return true;
     } on AppException catch (e) {
@@ -78,6 +88,53 @@ class ChatController extends Notifier<ChatState> {
       }
       return false;
     }
+  }
+
+  /// Carries out what the AI asked for. A call never starts here: it becomes
+  /// [ChatState.pendingCall] and waits for the user.
+  Future<void> _runActions(List<AgentAction> actions) async {
+    final runner = ref.read(agentRunnerProvider);
+    String? notice;
+    PendingCall? pending;
+    for (final action in actions) {
+      final outcome = await runner.perform(action);
+      notice ??= outcome.note;
+      pending ??= outcome.pending;
+    }
+    state = ChatState(
+      messages: state.messages,
+      conversationId: state.conversationId,
+      usage: state.usage,
+      pendingCall: pending,
+      notice: notice,
+    );
+  }
+
+  /// The user said "yes" to one number.
+  Future<void> confirmCall(CallOption option) async {
+    if (state.pendingCall == null) return;
+    state = ChatState(
+      messages: state.messages,
+      conversationId: state.conversationId,
+      usage: state.usage,
+    );
+    final ok = await ref.read(phoneCallerProvider).call(option.number);
+    state = ChatState(
+      messages: state.messages,
+      conversationId: state.conversationId,
+      usage: state.usage,
+      notice: ok ? null : 'কল শুরু করা যায়নি।',
+    );
+  }
+
+  void cancelCall() {
+    if (state.pendingCall == null) return;
+    state = ChatState(
+      messages: state.messages,
+      conversationId: state.conversationId,
+      usage: state.usage,
+      notice: 'কল বাতিল করেছি।',
+    );
   }
 
   /// Loads an old conversation from the server so the user can continue it.

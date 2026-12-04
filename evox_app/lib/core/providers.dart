@@ -12,6 +12,9 @@ import '../features/memory/data/memory_repository_impl.dart';
 import '../features/memory/domain/memory_repository.dart';
 import '../features/voice/data/voice_repository_impl.dart';
 import '../features/voice/domain/voice_repository.dart';
+import 'agent/agent_runner.dart';
+import 'agent/device_services.dart';
+import 'agent/tools_repository.dart';
 import 'network/api_client.dart';
 import 'voice/audio_capture.dart';
 import 'voice/speaker.dart';
@@ -74,3 +77,19 @@ final speakerProvider = Provider<Speaker>((ref) {
   ref.onDispose(speaker.stop);
   return speaker;
 });
+
+final urlOpenerProvider = Provider<UrlOpener>((ref) => LaunchUrlOpener());
+final contactsServiceProvider =
+    Provider<ContactsService>((ref) => FlutterContactsService());
+final phoneCallerProvider = Provider<PhoneCaller>((ref) => DirectPhoneCaller());
+final toolsRepositoryProvider = Provider<ToolsRepository>(
+  (ref) => ToolsRepositoryImpl(ref.watch(apiClientProvider)),
+);
+
+final agentRunnerProvider = Provider<AgentRunner>(
+  (ref) => AgentRunner(
+    opener: ref.watch(urlOpenerProvider),
+    contacts: ref.watch(contactsServiceProvider),
+    tools: ref.watch(toolsRepositoryProvider),
+  ),
+);

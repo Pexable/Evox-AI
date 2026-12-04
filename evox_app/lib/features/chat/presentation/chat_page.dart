@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/agent/agent_runner.dart';
 import '../../../core/config/app_config.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../voice/presentation/voice_controller.dart';
@@ -99,6 +100,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       }
     });
 
+    // A short message about the last phone action (what failed or what was opened).
+    ref.listen(chatControllerProvider, (previous, next) {
+      final note = next.notice;
+      if (note != null && note != previous?.notice) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(note)));
+      }
+    });
+
     // If the session ends (e.g. suspended), go back to the sign-in screen.
     ref.listen(authControllerProvider, (previous, next) {
       if (next.status != AuthStatus.authenticated) {
@@ -190,6 +199,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 style: TextStyle(color: theme.colorScheme.onErrorContainer),
               ),
             ),
+          if (chat.pendingCall != null)
+            _CallConfirm(
+              pending: chat.pendingCall!,
+              onPick: (option) =>
+                  ref.read(chatControllerProvider.notifier).confirmCall(option),
+              onCancel: () =>
+                  ref.read(chatControllerProvider.notifier).cancelCall(),
+            ),
           SafeArea(
             top: false,
             child: Padding(
@@ -271,6 +288,63 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "Call this person?" - nothing is dialed until one of the buttons is pressed.
+class _CallConfirm extends StatelessWidget {
+  const _CallConfirm({
+    required this.pending,
+    required this.onPick,
+    required this.onCancel,
+  });
+
+  final PendingCall pending;
+  final void Function(CallOption option) onPick;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      color: theme.colorScheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              pending.options.length == 1
+                  ? 'এই নম্বরে কল করব?'
+                  : 'কাকে কল করব? একটা বেছে নিন',
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            for (final option in pending.options)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => onPick(option),
+                    icon: const Icon(Icons.call),
+                    label: Text(
+                      option.name == option.number
+                          ? option.number
+                          : '${option.name}  •  ${option.number}',
+                    ),
+                  ),
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: onCancel, child: const Text('না, বাতিল')),
+            ),
+          ],
+        ),
       ),
     );
   }
