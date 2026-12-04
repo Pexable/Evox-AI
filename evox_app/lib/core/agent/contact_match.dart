@@ -14,19 +14,217 @@ class CallOption {
   final String number;
 }
 
-String _norm(String s) => s
-    .toLowerCase()
-    .replaceAll(RegExp(r'[.​‌‍]'), '')
-    .replaceAll(RegExp(r'\s+'), ' ')
-    .trim();
-
 String cleanNumber(String raw) => raw.replaceAll(RegExp(r'[^0-9+]'), '');
 
-/// Finds contacts for a spoken/typed name.
+// ---------------------------------------------------------------------------
+// Name matching that understands spelling differences and Bangla/English.
+//
+// Idea: write every name in Latin letters by sound ("মারিয়া" -> "mariya"),
+// fold similar sounds together ("y"~"i", "o"~"u", "sh"~"s", doubled letters),
+// then compare. "Maria", "Mariya" and "মারিয়া" all end up as "maria".
+// Words like আপু / ভাই / apu / bhai are ignored when other words remain.
+// ---------------------------------------------------------------------------
+
+const _consonants = <String, String>{
+  '\u0995': 'k',
+  '\u0996': 'kh',
+  '\u0997': 'g',
+  '\u0998': 'gh',
+  '\u0999': 'ng',
+  '\u099a': 'ch',
+  '\u099b': 'chh',
+  '\u099c': 'j',
+  '\u099d': 'jh',
+  '\u099e': 'n',
+  '\u099f': 't',
+  '\u09a0': 'th',
+  '\u09a1': 'd',
+  '\u09a2': 'dh',
+  '\u09a3': 'n',
+  '\u09a4': 't',
+  '\u09a5': 'th',
+  '\u09a6': 'd',
+  '\u09a7': 'dh',
+  '\u09a8': 'n',
+  '\u09aa': 'p',
+  '\u09ab': 'f',
+  '\u09ac': 'b',
+  '\u09ad': 'bh',
+  '\u09ae': 'm',
+  '\u09af': 'j',
+  '\u09b0': 'r',
+  '\u09b2': 'l',
+  '\u09b6': 'sh',
+  '\u09b7': 'sh',
+  '\u09b8': 's',
+  '\u09b9': 'h',
+  '\u09dc': 'r',
+  '\u09dd': 'r',
+  '\u09df': 'y',
+  '\u09ce': 't',
+  '\u0982': 'ng',
+  '\u0983': 'h',
+};
+
+const _vowels = <String, String>{
+  '\u0985': 'o',
+  '\u0986': 'a',
+  '\u0987': 'i',
+  '\u0988': 'i',
+  '\u0989': 'u',
+  '\u098a': 'u',
+  '\u098b': 'ri',
+  '\u098f': 'e',
+  '\u0990': 'oi',
+  '\u0993': 'o',
+  '\u0994': 'ou',
+  '\u09be': 'a',
+  '\u09bf': 'i',
+  '\u09c0': 'i',
+  '\u09c1': 'u',
+  '\u09c2': 'u',
+  '\u09c3': 'ri',
+  '\u09c7': 'e',
+  '\u09c8': 'oi',
+  '\u09cb': 'o',
+  '\u09cc': 'ou',
+};
+
+const _ignored = <String>{'\u09cd', '\u0981', '\u200d', '\u09bc', '\u200b', '\u200c'};
+
+const _honorifics = <String>{'apa', 'api', 'apu', 'bhai', 'bhaiya', 'bhaiyya', 'doctor', 'dr', 'madam', 'mam', 'miss', 'mr', 'mrs', 'ms', 'sir', 'vai', 'vaiya', '\u0986\u09aa\u09be', '\u0986\u09aa\u09bf', '\u0986\u09aa\u09c1', '\u0986\u09aa\u09c1\u09b0', '\u09a1\u09be\u0995\u09cd\u09a4\u09be\u09b0', '\u09ad\u09be\u0987', '\u09ad\u09be\u0987\u099c\u09be\u09a8', '\u09ad\u09be\u0987\u09af\u09bc\u09be', '\u09ad\u09be\u0987\u09af\u09bc\u09c7\u09b0', '\u09ad\u09be\u0987\u09b0', '\u09ae\u09cd\u09af\u09be\u09a1\u09be\u09ae', '\u09b8\u09cd\u09af\u09be\u09b0'};
+
+/// Bangla letters sometimes arrive as base letter + nukta; make them one letter.
+String _joinNukta(String s) => s
+    .replaceAll('\u09a1\u09bc', '\u09dc')
+    .replaceAll('\u09a2\u09bc', '\u09dd')
+    .replaceAll('\u09af\u09bc', '\u09df');
+
+String _roman(String input) {
+  final out = StringBuffer();
+  for (final rune in _joinNukta(input).runes) {
+    final c = String.fromCharCode(rune);
+    if (_ignored.contains(c)) continue;
+    final mapped = _consonants[c] ?? _vowels[c];
+    if (mapped != null) {
+      out.write(mapped);
+    } else if (rune < 128) {
+      out.write(c.toLowerCase());
+    }
+  }
+  return out.toString();
+}
+
+String _fold(String roman) {
+  var r = roman.toLowerCase();
+  const pairs = <List<String>>[
+    ['oi', 'i'],
+    ['ou', 'u'],
+    ['ph', 'f'],
+    ['kh', 'k'],
+    ['gh', 'g'],
+    ['chh', 'c'],
+    ['ch', 'c'],
+    ['jh', 'j'],
+    ['th', 't'],
+    ['dh', 'd'],
+    ['bh', 'b'],
+    ['sh', 's'],
+  ];
+  for (final p in pairs) {
+    r = r.replaceAll(p[0], p[1]);
+  }
+  r = r
+      .replaceAll('z', 'j')
+      .replaceAll('w', 'v')
+      .replaceAll('q', 'k')
+      .replaceAll('x', 'ks')
+      .replaceAll('e', 'i')
+      .replaceAll('y', 'i')
+      .replaceAll('o', 'u')
+      .replaceAll('h', '');
+  return r.replaceAllMapped(RegExp(r'(.)\1+'), (m) => m.group(1)!);
+}
+
+String _skeleton(String folded) => folded.replaceAll(RegExp(r'[aiu]'), '');
+
+int _distance(String a, String b) {
+  var prev = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final cur = List<int>.filled(b.length + 1, 0);
+    cur[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+      var best = prev[j] + 1;
+      if (cur[j - 1] + 1 < best) best = cur[j - 1] + 1;
+      if (prev[j - 1] + cost < best) best = prev[j - 1] + cost;
+      cur[j] = best;
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/// How alike two single words sound, 0..1.
+double _wordSimilarity(String a, String b) {
+  if (a == b) return 1.0;
+  final ra = _roman(a);
+  final rb = _roman(b);
+  if (ra == rb) return 0.97;
+  final fa = _fold(ra);
+  final fb = _fold(rb);
+  if (fa == fb) return 0.92;
+  final longest = fa.length > fb.length ? fa.length : fb.length;
+  if (longest == 0) return 0.0;
+  var best = 1 - _distance(fa, fb) / longest;
+  if (_skeleton(fa).length >= 2 && _skeleton(fa) == _skeleton(fb)) {
+    if (best < 0.8) best = 0.8;
+  }
+  final short = a.length <= b.length ? a : b;
+  final long = a.length <= b.length ? b : a;
+  if (short.length >= 3 && long.startsWith(short) && best < 0.85) best = 0.85;
+  return best;
+}
+
+/// The words of a name, lower-case, without punctuation and without
+/// words like "ভাই" / "apu" (unless nothing else is left).
+List<String> nameWords(String name) {
+  final cleaned = name
+      .toLowerCase()
+      .replaceAll(RegExp('[.\u200b\u200c\u200d\'\u2019]'), '')
+      .replaceAll(RegExp(r'[-_()]+'), ' ');
+  final all = cleaned.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  final kept = all.where((w) => !_honorifics.contains(w)).toList();
+  return kept.isEmpty ? all : kept;
+}
+
+/// True when both names are the same person-name apart from honorific words.
+bool sameName(String a, String b) =>
+    nameWords(a).join(' ') == nameWords(b).join(' ');
+
+double _nameScore(List<String> query, List<String> contact) {
+  if (query.isEmpty || contact.isEmpty) return 0.0;
+  if (query.join(' ') == contact.join(' ')) return 1.0;
+  var total = 0.0;
+  for (final q in query) {
+    var best = 0.0;
+    for (final c in contact) {
+      final s = _wordSimilarity(q, c);
+      if (s > best) best = s;
+    }
+    total += best;
+  }
+  final match = total / query.length;
+  if (match < 0.75) return 0.0;
+  final coverage = query.length >= contact.length ? 1.0 : query.length / contact.length;
+  return match * (0.6 + 0.4 * coverage);
+}
+
+/// Finds contacts for a spoken/typed name, best match first.
 ///
 /// [query] may hold several spellings separated by "/", "|" or ",", e.g.
-/// "Rabin / রবিন", because a contact can be saved in Bangla or English.
-/// An exact name match wins over partial matches.
+/// "Rabin / রবিন". An exact name (ignoring ভাই/আপু) wins alone; otherwise the
+/// closest-sounding names are returned.
 List<CallOption> matchContacts(
   List<ContactEntry> all,
   String query, {
@@ -34,26 +232,18 @@ List<CallOption> matchContacts(
 }) {
   final variants = query
       .split(RegExp(r'[/|,]'))
-      .map(_norm)
+      .map(nameWords)
       .where((v) => v.isNotEmpty)
       .toList();
   if (variants.isEmpty) return const [];
 
-  final scored = <(int, ContactEntry)>[];
+  final scored = <(double, ContactEntry)>[];
   for (final contact in all) {
-    final name = _norm(contact.name);
-    if (name.isEmpty) continue;
-    var best = 0;
+    final words = nameWords(contact.name);
+    var best = 0.0;
     for (final v in variants) {
-      int score = 0;
-      if (name == v) {
-        score = 3;
-      } else if (name.split(' ').contains(v) || name.startsWith(v)) {
-        score = 2;
-      } else if (name.contains(v) || (name.length >= 3 && v.contains(name))) {
-        score = 1;
-      }
-      if (score > best) best = score;
+      final s = _nameScore(v, words);
+      if (s > best) best = s;
     }
     if (best > 0) scored.add((best, contact));
   }
@@ -64,7 +254,8 @@ List<CallOption> matchContacts(
     return byScore != 0 ? byScore : a.$2.name.compareTo(b.$2.name);
   });
   final top = scored.first.$1;
-  final chosen = top == 3 ? scored.where((e) => e.$1 == 3) : scored;
+  final floor = top >= 1.0 ? 1.0 : (top - 0.12 > 0.75 ? top - 0.12 : 0.75);
+  final chosen = scored.where((e) => e.$1 >= floor);
 
   final options = <CallOption>[];
   final seen = <String>{};

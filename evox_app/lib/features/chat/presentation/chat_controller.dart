@@ -112,19 +112,42 @@ class ChatController extends Notifier<ChatState> {
 
   /// The user said "yes" to one number.
   Future<void> confirmCall(CallOption option) async {
-    if (state.pendingCall == null) return;
+    final pending = state.pendingCall;
+    if (pending == null) return;
     state = ChatState(
       messages: state.messages,
       conversationId: state.conversationId,
       usage: state.usage,
     );
     final ok = await ref.read(phoneCallerProvider).call(option.number);
+    if (ok) _learnName(pending, option);
     state = ChatState(
       messages: state.messages,
       conversationId: state.conversationId,
       usage: state.usage,
       notice: ok ? null : 'কল শুরু করা যায়নি।',
     );
+  }
+
+  /// The user picked a contact whose name is written differently from what
+  /// was said. Remember that link (never the phone number) so next time the
+  /// AI already knows. Only when memory learning is on; failures are ignored.
+  Future<void> _learnName(PendingCall pending, CallOption option) async {
+    try {
+      final spoken = pending.query.split(RegExp(r'[/|,]')).first.trim();
+      if (spoken.isEmpty || option.name == option.number) return;
+      if (sameName(spoken, option.name)) return;
+      final repo = ref.read(memoryRepositoryProvider);
+      if (!await repo.learningEnabled()) return;
+      await repo.add(
+        category: 'note',
+        title: 'নাম চেনা: $spoken',
+        content:
+            'When I say "$spoken" I mean my contact "${option.name}".',
+      );
+    } catch (_) {
+      // Learning is a bonus: duplicates, limits or network errors are fine.
+    }
   }
 
   void cancelCall() {

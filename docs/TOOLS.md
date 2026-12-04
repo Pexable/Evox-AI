@@ -36,3 +36,11 @@ search counts as one request for the user (the owner has no limit).
 
 Gallery search, sending messages, alarms/calendar, controlling other apps. Gallery search needs the
 photo permission plus a vision model call per photo, so it is its own step.
+
+
+## Smarter name matching and learning
+
+- Names are compared by **sound**, not exact letters: `মারিয়া`, `Maria` and `Mariya` match each other. Words like ভাই / আপু / bhai / apu are ignored when other words remain.
+- If one contact has exactly the name you said, only that contact is offered ("মারিয়া" gives "মারিয়া আপু", not "নাইম ভাই মারিয়া").
+- When you confirm a call and the saved name is written differently from what you said, EVOX saves a small memory note ("When I say X I mean contact Y", no phone number). You can see, edit or delete it in the Memory page. This only happens when memory learning is on.
+- Songs: the app first tries the YouTube app directly (`vnd.youtube:`), then the web link. This needs `YOUTUBE_API_KEY` on the server; without it only the search page opens.

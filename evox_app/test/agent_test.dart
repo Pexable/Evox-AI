@@ -151,6 +151,47 @@ void main() {
       expect(r.single.name, 'Rabin Ahmed');
     });
 
+    group('spelling and language differences', () {
+      const maria = [
+        ContactEntry('মারিয়া আপু', ['01700000001']),
+        ContactEntry('নাইম ভাই মারিয়া', ['01700000002']),
+        ContactEntry('Maria Rahman', ['01700000003']),
+        ContactEntry('Naim', ['01700000004']),
+      ];
+
+      String? top(String q) {
+        final r = matchContacts(maria, q);
+        return r.isEmpty ? null : r.first.name;
+      }
+
+      test('"মারিয়া" prefers the contact whose name is just that', () {
+        expect(top('মারিয়া'), 'মারিয়া আপু');
+        expect(matchContacts(maria, 'মারিয়া').length, 1);
+      });
+
+      test('English spelling finds the Bangla contact', () {
+        for (final q in ['Maria', 'Mariya', 'Mariyaa', 'মরিয়া']) {
+          expect(matchContacts(maria, q).map((o) => o.name),
+              contains('মারিয়া আপু'),
+              reason: q);
+        }
+      });
+
+      test('a full name picks the right person', () {
+        expect(top('Naim Maria'), 'নাইম ভাই মারিয়া');
+        expect(top('নাইম'), 'Naim');
+      });
+
+      test('different people are not mixed up', () {
+        expect(matchContacts(maria, 'Zoya'), isEmpty);
+      });
+
+      test('sameName ignores ভাই/আপু', () {
+        expect(sameName('মারিয়া', 'মারিয়া আপু'), isTrue);
+        expect(sameName('Maria', 'মারিয়া'), isFalse);
+      });
+    });
+
     test('unknown name gives nothing', () {
       expect(matchContacts(_book, 'Zoya'), isEmpty);
       expect(matchContacts(_book, '  '), isEmpty);
@@ -158,14 +199,22 @@ void main() {
   });
 
   group('AgentRunner', () {
+    test('play_song opens the YouTube app, then the web link', () async {
+      final opener = _FakeOpener()..ok = false;
+      final out = await _runner(opener: opener, tools: _FakeTools())
+          .perform(const AgentAction('play_song', 'song'));
+      expect(opener.opened.map((u) => u.toString()).toList(),
+          ['vnd.youtube:vid123', 'https://www.youtube.com/watch?v=vid123']);
+      expect(out.note, isNotNull);
+    });
+
     test('play_song opens the exact video', () async {
       final opener = _FakeOpener();
       final tools = _FakeTools();
       final out = await _runner(opener: opener, tools: tools)
           .perform(const AgentAction('play_song', 'আমার সোনার বাংলা'));
       expect(tools.queries, ['আমার সোনার বাংলা']);
-      expect(opener.opened.single.toString(),
-          'https://www.youtube.com/watch?v=vid123');
+      expect(opener.opened.single.toString(), 'vnd.youtube:vid123');
       expect(out.note, isNull);
     });
 

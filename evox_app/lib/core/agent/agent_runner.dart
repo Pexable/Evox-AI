@@ -60,9 +60,13 @@ class AgentRunner {
     final search = AgentActions.toUri(AgentAction('youtube_search', query));
     try {
       final video = await tools.youtubeVideo(query);
-      final ok = await opener.open(
-        Uri.https('www.youtube.com', '/watch', {'v': video.videoId}),
-      );
+      // The YouTube app plays the exact video; the web link is the backup.
+      var ok = await opener.open(Uri.parse('vnd.youtube:${video.videoId}'));
+      if (!ok) {
+        ok = await opener.open(
+          Uri.https('www.youtube.com', '/watch', {'v': video.videoId}),
+        );
+      }
       return ActionOutcome(note: ok ? null : 'YouTube খোলা যায়নি।');
     } on AppException catch (e) {
       // Fall back to the search page so the user still gets somewhere.
