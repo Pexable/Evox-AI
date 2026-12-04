@@ -18,11 +18,10 @@ abstract class ContactsService {
 class FlutterContactsService implements ContactsService {
   @override
   Future<List<ContactEntry>> all() async {
-    final permissions = FlutterContacts.permissions;
-    if (!await permissions.has(PermissionType.read)) {
-      await permissions.request(PermissionType.read);
+    if (!await FlutterContacts.permissions.has(PermissionType.read)) {
+      await FlutterContacts.permissions.request(PermissionType.read);
     }
-    if (!await permissions.has(PermissionType.read)) {
+    if (!await FlutterContacts.permissions.has(PermissionType.read)) {
       throw const ContactsPermissionDenied();
     }
     final contacts = await FlutterContacts.getAll(
