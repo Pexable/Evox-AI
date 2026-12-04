@@ -1,4 +1,6 @@
 """Claude and OpenAI adapter tests plus router fallback (fake network, no real keys)."""
+import json
+
 import httpx
 import pytest
 
@@ -38,7 +40,10 @@ def test_claude_request_and_parse():
     r = claude(handler).generate("be nice", TURNS)
     assert (r.text, r.total_tokens, r.provider) == ("Hello", 15, "claude")
     assert KEY not in seen["url"] and seen["key"] == KEY and seen["version"]
-    assert '"system":"be nice"' in seen["body"].replace(" ", "")
+    body = json.loads(seen["body"])
+    assert body["system"] == "be nice"
+    assert body["model"] == "claude-test"
+    assert [m["role"] for m in body["messages"]] == ["user", "assistant", "user"]
 
 
 def test_claude_merges_same_role_and_starts_with_user():
@@ -69,7 +74,9 @@ def test_openai_request_and_parse():
     r = openai(handler).generate("sys", TURNS)
     assert (r.text, r.total_tokens, r.provider) == ("Hi there", 10, "openai")
     assert seen["auth"] == f"Bearer {KEY}" and KEY not in seen["url"]
-    assert '"role":"system"' in seen["body"].replace(" ", "")
+    body = json.loads(seen["body"])
+    assert body["messages"][0] == {"role": "system", "content": "sys"}
+    assert body["model"] == "gpt-test"
 
 
 @pytest.mark.parametrize("make", [claude, openai])
