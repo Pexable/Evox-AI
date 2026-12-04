@@ -3,7 +3,9 @@ from functools import lru_cache
 
 from app.core.config import get_settings
 from app.services.llm.base import ChatTurn, LLMError, LLMProvider, LLMResult
+from app.services.llm.claude import ClaudeProvider
 from app.services.llm.gemini import GeminiProvider
+from app.services.llm.openai import OpenAIProvider
 
 # Errors worth trying the next brain for. Auth/model/blocked errors are not retried elsewhere.
 _FALLBACK_CODES = {"llm_timeout", "llm_unreachable", "llm_rate_limited", "llm_error"}
@@ -85,6 +87,8 @@ def get_llm_router() -> LLMRouter:
                 s.gemini_model,
                 timeout=float(s.llm_timeout_seconds),
                 stt_model=s.voice_model,
-            )
+            ),
+            ClaudeProvider(s.claude_api_key, s.claude_model, timeout=float(s.llm_timeout_seconds)),
+            OpenAIProvider(s.openai_api_key, s.openai_model, timeout=float(s.llm_timeout_seconds)),
         ]
     )

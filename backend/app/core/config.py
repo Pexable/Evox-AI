@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     # AI brains. Keys live ONLY on the server (.env). Leave empty to disable a brain.
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    # Optional extra brains. Take current model ids from each vendor's documentation.
+    claude_api_key: str = ""
+    claude_model: str = "claude-haiku-5-5"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4o-mini"
     llm_timeout_seconds: int = Field(default=60, ge=5)
     chat_history_messages: int = Field(default=20, ge=1, le=100)
     max_message_chars: int = Field(default=4000, ge=1)
