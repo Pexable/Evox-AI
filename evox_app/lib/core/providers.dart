@@ -10,7 +10,11 @@ import '../features/chat/data/chat_repository_impl.dart';
 import '../features/chat/domain/chat_repository.dart';
 import '../features/memory/data/memory_repository_impl.dart';
 import '../features/memory/domain/memory_repository.dart';
+import '../features/voice/data/voice_repository_impl.dart';
+import '../features/voice/domain/voice_repository.dart';
 import 'network/api_client.dart';
+import 'voice/audio_capture.dart';
+import 'voice/speaker.dart';
 import 'storage/token_storage.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
@@ -53,3 +57,20 @@ final adminRepositoryProvider = Provider<AdminRepository>(
 final memoryRepositoryProvider = Provider<MemoryRepository>(
   (ref) => MemoryRepositoryImpl(ref.watch(apiClientProvider)),
 );
+
+final voiceRepositoryProvider = Provider<VoiceRepository>(
+  (ref) => VoiceRepositoryImpl(ref.watch(apiClientProvider)),
+);
+
+/// Created only when the user first taps the microphone.
+final audioCaptureProvider = Provider<AudioCapture>((ref) {
+  final capture = RecordAudioCapture();
+  ref.onDispose(capture.dispose);
+  return capture;
+});
+
+final speakerProvider = Provider<Speaker>((ref) {
+  final speaker = FlutterTtsSpeaker();
+  ref.onDispose(speaker.stop);
+  return speaker;
+});

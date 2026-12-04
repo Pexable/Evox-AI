@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import admin, auth, chat, me, memory
+from app.api.v1 import admin, auth, chat, me, memory, voice
 from app.core.config import get_settings
 from app.db import models  # noqa: F401
 from app.db.session import Base, get_db
@@ -40,6 +40,7 @@ app.include_router(auth.router, prefix=API_V1_PREFIX)
 app.include_router(me.router, prefix=API_V1_PREFIX)
 app.include_router(chat.router, prefix=API_V1_PREFIX)
 app.include_router(memory.router, prefix=API_V1_PREFIX)
+app.include_router(voice.router, prefix=API_V1_PREFIX)
 app.include_router(admin.router, prefix=API_V1_PREFIX)
 
 

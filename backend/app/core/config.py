@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     chat_history_messages: int = Field(default=20, ge=1, le=100)
     max_message_chars: int = Field(default=4000, ge=1)
 
+    # Voice (speech to text through the AI brain). Empty model = use the chat model.
+    voice_model: str = ""
+    voice_max_bytes: int = Field(default=3_000_000, ge=10_000)
+
     # Memory engine
     memory_ai_extraction: bool = True  # one extra small AI call to find likes/dislikes
     memory_max_items: int = Field(default=200, ge=1)

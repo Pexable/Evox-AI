@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../voice/presentation/voice_controller.dart';
 import '../domain/chat_models.dart';
 import 'chat_controller.dart';
 import 'history_page.dart';
@@ -18,8 +19,23 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
 
+  late final VoiceController _voiceCtl;
+
+  @override
+  void initState() {
+    super.initState();
+    _voiceCtl = ref.read(voiceControllerProvider.notifier);
+  }
+
   @override
   void dispose() {
+    // Leaving the chat stops any recording or reading. Done after this frame,
+    // because a provider must not change while the widget tree is closing.
+    final voice = _voiceCtl;
+    Future.microtask(() {
+      voice.cancel();
+      voice.stopSpeaking();
+    });
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -47,12 +63,41 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       _input.text = text; // give the text back so nothing is lost
     }
     _scrollToBottom();
+    if (ok && mounted && ref.read(voiceControllerProvider).speakReplies) {
+      final messages = ref.read(chatControllerProvider).messages;
+      if (messages.isNotEmpty && !messages.last.isUser) {
+        await ref.read(voiceControllerProvider.notifier).speak(messages.last.content);
+      }
+    }
+  }
+
+  String _clock(int seconds) {
+    final m = (seconds ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   @override
   Widget build(BuildContext context) {
     final chat = ref.watch(chatControllerProvider);
+    final voice = ref.watch(voiceControllerProvider);
     final theme = Theme.of(context);
+
+    // A finished voice recording: put the words in the box and send them.
+    ref.listen(voiceControllerProvider, (previous, next) {
+      final text = next.transcript;
+      if (text != null && text.isNotEmpty) {
+        ref.read(voiceControllerProvider.notifier).consumeTranscript();
+        _input.text = text;
+        _send();
+      }
+      final problem = next.error;
+      if (problem != null && problem != previous?.error) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(problem)));
+        ref.read(voiceControllerProvider.notifier).clearError();
+      }
+    });
 
     // If the session ends (e.g. suspended), go back to the sign-in screen.
     ref.listen(authControllerProvider, (previous, next) {
@@ -65,6 +110,24 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       appBar: AppBar(
         title: const Text('${AppConfig.appName} Chat'),
         actions: [
+          if (voice.speaking)
+            IconButton(
+              tooltip: 'Stop reading',
+              icon: const Icon(Icons.stop_circle_outlined),
+              onPressed: () =>
+                  ref.read(voiceControllerProvider.notifier).stopSpeaking(),
+            ),
+          IconButton(
+            tooltip: voice.speakReplies
+                ? 'Read answers aloud: on'
+                : 'Read answers aloud: off',
+            icon: Icon(
+              voice.speakReplies ? Icons.volume_up : Icons.volume_off_outlined,
+            ),
+            onPressed: () => ref
+                .read(voiceControllerProvider.notifier)
+                .setSpeakReplies(!voice.speakReplies),
+          ),
           IconButton(
             tooltip: 'History',
             icon: const Icon(Icons.history),
@@ -131,31 +194,80 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _input,
-                      minLines: 1,
-                      maxLines: 5,
-                      keyboardType: TextInputType.multiline,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        hintText: 'Type a message',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    tooltip: 'Send',
-                    onPressed: chat.sending ? null : _send,
-                    icon: const Icon(Icons.send),
-                  ),
-                ],
-              ),
+              child: voice.phase == VoicePhase.idle
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _input,
+                            minLines: 1,
+                            maxLines: 5,
+                            keyboardType: TextInputType.multiline,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: const InputDecoration(
+                              hintText: 'Type a message',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: 'Voice',
+                          onPressed: chat.sending
+                              ? null
+                              : () => ref
+                                  .read(voiceControllerProvider.notifier)
+                                  .start(),
+                          icon: const Icon(Icons.mic),
+                        ),
+                        IconButton.filled(
+                          tooltip: 'Send',
+                          onPressed: chat.sending ? null : _send,
+                          icon: const Icon(Icons.send),
+                        ),
+                      ],
+                    )
+                  : voice.phase == VoicePhase.recording
+                      ? Row(
+                          children: [
+                            IconButton(
+                              tooltip: 'Cancel recording',
+                              onPressed: () => ref
+                                  .read(voiceControllerProvider.notifier)
+                                  .cancel(),
+                              icon: const Icon(Icons.close),
+                            ),
+                            Icon(Icons.fiber_manual_record,
+                                color: theme.colorScheme.error, size: 16),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'শুনছি... ${_clock(voice.seconds)}',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                            FilledButton.icon(
+                              onPressed: () => ref
+                                  .read(voiceControllerProvider.notifier)
+                                  .finish(),
+                              icon: const Icon(Icons.stop),
+                              label: const Text('Stop and send'),
+                            ),
+                          ],
+                        )
+                      : const Row(
+                          children: [
+                            SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 12),
+                            Text('আপনার কথা বুঝে নিচ্ছি...'),
+                          ],
+                        ),
             ),
           ),
         ],
