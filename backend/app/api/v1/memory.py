@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
+from app.core.errors import api_error
 from app.db.models import User
 from app.services import memory_service
 
@@ -40,6 +41,42 @@ class MemoryResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class LearningSettings(BaseModel):
+    enabled: bool
+
+
+def _check_text(
+    db: Session, user_id: int, title: str, content: str, *, skip_id: int | None = None
+) -> None:
+    """Shared rules for text the user types in: no secrets, no duplicates."""
+    if memory_service.looks_sensitive(f"{title} {content}"):
+        raise api_error(
+            422,
+            "memory_sensitive",
+            "This looks like a password, key or card number. EVOX does not store those.",
+        )
+    dup = memory_service.find_duplicate(db, user_id, content)
+    if dup is not None and dup.id != skip_id:
+        raise api_error(409, "already_saved", "Something very similar is already saved.")
+
+
+@router.get("/settings/learning", response_model=LearningSettings)
+def get_learning(
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    return LearningSettings(enabled=memory_service.is_learning_enabled(db, current_user.id))
+
+
+@router.patch("/settings/learning", response_model=LearningSettings)
+def set_learning(
+    payload: LearningSettings,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    memory_service.set_learning_enabled(db, current_user.id, payload.enabled)
+    return payload
+
+
 @router.get("", response_model=list[MemoryResponse])
 def get_my_memories(
     category: str | None = Query(default=None),
@@ -61,6 +98,9 @@ def add_my_memory(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    _check_text(db, current_user.id, payload.title, payload.content)
+    if memory_service.is_full(db, current_user.id):
+        raise api_error(409, "memory_full", "Memory is full. Delete some items first.")
     return memory_service.create_memory(
         db,
         user_id=current_user.id,
@@ -82,6 +122,17 @@ def edit_my_memory(
     mem = memory_service.get_memory_for_user(db, user_id=current_user.id, memory_id=memory_id)
     if not mem:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Memory not found")
+    if payload.content is not None or payload.title is not None:
+        _check_text(
+            db,
+            current_user.id,
+            payload.title or mem.title,
+            payload.content or mem.content,
+            skip_id=mem.id,
+        )
+    if payload.content is not None or payload.title is not None:
+        # Editing means the user checked it: it becomes confirmed.
+        payload.is_confirmed = True
     return memory_service.update_memory(
         db,
         mem,

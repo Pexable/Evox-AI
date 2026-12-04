@@ -168,3 +168,15 @@ class UserMemory(Base):
     )
 
     user: Mapped["User"] = relationship(back_populates="memories")
+
+
+class UserSetting(Base):
+    """Per-user switches. Created lazily; a missing row means the defaults."""
+
+    __tablename__ = "user_settings"
+
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # False = EVOX must not learn anything new from this user's chats.
+    memory_learning: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

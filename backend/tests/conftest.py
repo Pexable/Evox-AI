@@ -8,6 +8,7 @@ os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["AUTO_CREATE_TABLES"] = "false"
 os.environ["DEFAULT_DAILY_REQUEST_LIMIT"] = "3"
 os.environ["DEFAULT_DAILY_TOKEN_LIMIT"] = "1000"
+os.environ["MEMORY_AI_EXTRACTION"] = "false"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

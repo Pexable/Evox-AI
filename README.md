@@ -16,6 +16,8 @@ Self-learning, context-aware AI agent platform: Flutter Android app + FastAPI ba
 | Flutter | Clean Architecture + Riverpod: login/register, session restore, secure token storage, server address setting, usage view, quota-gated connection test |
 | Chat (2a) | Gemini adapter behind an LLM router (Claude/OpenAI adapters plug into the same interface), conversations + messages, quota check before the call and real token usage recorded after it, AI failures cost nothing; Flutter chat screen with saved history (open, continue, delete old chats) |
 | Admin panel (2b) | In the app (owner only): users with limits/suspend/reset usage, invitations, activity log, AI-brain status. The owner has no usage limits (usage is still counted). |
+| Memory | Saved likes/dislikes/projects/notes. Manual add, or EVOX suggests them from chats. Suggestions wait in a review tab and are not used until approved. Edit, delete, delete-all, and a switch to stop learning. Secrets (passwords, keys, card numbers) are never stored. See docs/MEMORY.md |
+| Phone actions | The AI can open YouTube/Google/Maps/dialer/links on the phone (the user's own app does the action) |
 | CI | `backend-tests` + `build-apk` jobs; APK published on the Releases page |
 
 Roadmap (next phases): Claude/OpenAI adapters (see docs/EXTENDING.md) → memory & reflection engine → dynamic tool registry → voice/permissions/camera → planner → UNIT-X bridge.
@@ -55,6 +57,8 @@ Tables are created automatically on start. For production databases use `alembic
 | POST | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` | public |
 | GET | `/me` | user |
 | POST | `/me/password`, `/agent/ping`, `/chat` | user |
+| GET/POST/DELETE | `/memories`, `/memories/{id}` (PATCH too) | user |
+| GET/PATCH | `/memories/settings/learning` | user |
 | GET/DELETE | `/conversations`, `/conversations/{id}/messages`, `/conversations/{id}` | user |
 | GET/POST/DELETE | `/admin/allowed-emails[/{email}]` | admin |
 | GET | `/admin/users`, `/admin/audit` | admin |

@@ -8,6 +8,8 @@ import '../features/auth/data/auth_repository_impl.dart';
 import '../features/auth/domain/auth_repository.dart';
 import '../features/chat/data/chat_repository_impl.dart';
 import '../features/chat/domain/chat_repository.dart';
+import '../features/memory/data/memory_repository_impl.dart';
+import '../features/memory/domain/memory_repository.dart';
 import 'network/api_client.dart';
 import 'storage/token_storage.dart';
 
@@ -46,4 +48,8 @@ final chatRepositoryProvider = Provider<ChatRepository>(
 
 final adminRepositoryProvider = Provider<AdminRepository>(
   (ref) => AdminRepositoryImpl(ref.watch(apiClientProvider)),
+);
+
+final memoryRepositoryProvider = Provider<MemoryRepository>(
+  (ref) => MemoryRepositoryImpl(ref.watch(apiClientProvider)),
 );

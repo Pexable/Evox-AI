@@ -109,18 +109,17 @@ def send_message(
     extracted = memory_service.extract_explicit_memory_from_message(cleaned)
     if extracted:
         category, mem_title, content = extracted
-        try:
-            memory_service.create_memory(
-                db,
-                user.id,
-                category=category,
-                title=mem_title,
-                content=content,
-                source="chat_learned",
-                is_confirmed=True,
-            )
-        except Exception:
-            db.rollback()
+        # The user said "remember ..." themselves, so it is saved as confirmed.
+        # save_learned skips it when learning is off, it looks secret, or it is a duplicate.
+        memory_service.save_learned(
+            db,
+            user.id,
+            category=category,
+            title=mem_title,
+            content=content,
+            source="chat_learned",
+            is_confirmed=True,
+        )
 
     db.refresh(conv)
     db.refresh(reply)

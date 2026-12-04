@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     chat_history_messages: int = Field(default=20, ge=1, le=100)
     max_message_chars: int = Field(default=4000, ge=1)
 
+    # Memory engine
+    memory_ai_extraction: bool = True  # one extra small AI call to find likes/dislikes
+    memory_max_items: int = Field(default=200, ge=1)
+    memory_max_pending: int = Field(default=50, ge=1)
+
     login_max_attempts: int = Field(default=5, ge=1)
     login_window_seconds: int = Field(default=300, ge=1)
 

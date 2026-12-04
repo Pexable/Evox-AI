@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -8,7 +8,7 @@ from app.core.errors import api_error
 from app.db.models import Conversation, Message, User
 from app.db.session import get_db
 from app.schemas import ChatIn, ChatOut, ConversationOut, MessageOut
-from app.services import chat_service
+from app.services import chat_service, memory_extractor
 from app.services.llm.router import LLMRouter, get_llm_router
 
 router = APIRouter(tags=["chat"])
@@ -17,6 +17,7 @@ router = APIRouter(tags=["chat"])
 @router.post("/chat", response_model=ChatOut)
 def chat(
     body: ChatIn,
+    background: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     llm: LLMRouter = Depends(get_llm_router),
@@ -29,6 +30,10 @@ def chat(
         )
     conv, reply, usage = chat_service.send_message(
         db, user, llm, body.message, body.conversation_id
+    )
+    # After the answer is sent: look for new likes/dislikes. Never delays or breaks chat.
+    background.add_task(
+        memory_extractor.learn_from_exchange, db.get_bind(), llm, user.id, body.message
     )
     return ChatOut(
         conversation_id=conv.id,
