@@ -15,6 +15,21 @@ DEFAULT_SYSTEM_PROMPT = (
     "Answer concisely and accurately in the user's language."
 )
 
+# Phone actions. The app reads the tag at the end of the reply and runs it.
+PHONE_TOOLS_PROMPT = (
+    "You can also act on the user's phone. When the user clearly asks for one "
+    "of these actions, write a short reply in the user's language and put "
+    "exactly one action tag at the very end of the reply, in this format: "
+    "[[action:TOOL|ARGUMENT]]. Available tools: "
+    "youtube_search (ARGUMENT = search words for a video or song on YouTube), "
+    "web_search (ARGUMENT = search words), "
+    "maps (ARGUMENT = place name or address), "
+    "call (ARGUMENT = phone number; only use a number the user gave you), "
+    "open_url (ARGUMENT = a full https link). "
+    "Never use a tag unless the user asked for that action. "
+    "Never mention the tag format to the user."
+)
+
 
 def get_conversation(db: Session, user: User, conversation_id: int) -> Conversation:
     conv = db.scalar(
@@ -67,12 +82,9 @@ def send_message(
         turns = _load_turns(db, conv)
     turns.append(ChatTurn(role="user", content=cleaned))
 
+    base_prompt = f"{DEFAULT_SYSTEM_PROMPT}\n\n{PHONE_TOOLS_PROMPT}"
     mem_block = memory_service.build_memory_system_block(db, user_id=user.id)
-    system = (
-        f"{DEFAULT_SYSTEM_PROMPT}\n\n{mem_block}".strip()
-        if mem_block
-        else DEFAULT_SYSTEM_PROMPT
-    )
+    system = f"{base_prompt}\n\n{mem_block}".strip() if mem_block else base_prompt
 
     try:
         result = llm.generate(system, turns)
