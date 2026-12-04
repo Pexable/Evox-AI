@@ -53,7 +53,7 @@ def send_chat_message(
             detail={"code": "empty_message", "message": "Message cannot be empty."},
         )
 
-    quota_service.check_user_quota(db, current_user)
+    quota_service.check(db, current_user)
 
     conv = _get_or_create_conversation(
         db=db,
@@ -93,10 +93,8 @@ def send_chat_message(
     db.add(assistant_msg)
     db.flush()
 
-    usage = quota_service.record_usage(
-        db=db,
-        user=current_user,
-        tokens_used=result.total_tokens,
+    usage = quota_service.record(
+        db, current_user, requests=1, tokens=result.total_tokens
     )
 
     extracted = memory_service.extract_explicit_memory_from_message(cleaned)
