@@ -6,8 +6,8 @@ String speechText(String raw, {int maxChars = 3500}) {
   t = t.replaceAll(RegExp(r'```[\s\S]*?```'), ' ');
   t = t.replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]*\)'), (m) => m.group(1)!);
   t = t.replaceAll(RegExp(r'https?://\S+'), ' ');
-  t = t.replaceAll(RegExp(r'(?m)^\s{0,3}#{1,6}\s*'), '');
-  t = t.replaceAll(RegExp(r'(?m)^\s*[-*+]\s+'), '');
+  t = t.replaceAll(RegExp(r'^\s{0,3}#{1,6}\s*', multiLine: true), '');
+  t = t.replaceAll(RegExp(r'^\s*[-*+]\s+', multiLine: true), '');
   t = t.replaceAll(RegExp(r'[*_`~#>|]'), '');
   t = t.replaceAll(RegExp(r'[ \t]+'), ' ');
   t = t.replaceAll(RegExp(r'\n{2,}'), '\n').trim();

@@ -76,7 +76,8 @@ class VoiceController extends Notifier<VoiceState> {
   Future<void> start() async {
     if (state.phase != VoicePhase.idle) return;
     await stopSpeaking();
-    final capture = _capture = ref.read(audioCaptureProvider);
+    final AudioCapture capture = ref.read(audioCaptureProvider);
+    _capture = capture;
     bool granted;
     try {
       granted = await capture.start();
