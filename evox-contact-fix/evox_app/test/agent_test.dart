@@ -221,6 +221,11 @@ void main() {
         expect(matchContacts(hq, 'Mohammad'), isEmpty);
       });
 
+      test('a different consonant is a different name', () {
+        const rabbi = [ContactEntry('Rabbi Vai', ['01752179999'])];
+        expect(matchContacts(rabbi, 'রবিন / Robin / Rabin'), isEmpty);
+      });
+
       test('looksLikeNumber', () {
         expect(looksLikeNumber('+880 1711-111111'), isTrue);
         expect(looksLikeNumber('Rabin'), isFalse);
@@ -295,9 +300,9 @@ void main() {
       expect(none.message, contains('কোনো কল শুরু করা হয়নি'));
       expect(none.message, isNot(contains('প্রস্তুতি')));
 
-      final num = await _runner()
+      final byDigits = await _runner()
           .perform(const AgentAction('call_contact', '01999999999'));
-      expect(num.message, contains('নম্বরে'));
+      expect(byDigits.message, contains('নম্বরে'));
 
       final byNum = await _runner()
           .perform(const AgentAction('call_contact', '+8801711111111'));

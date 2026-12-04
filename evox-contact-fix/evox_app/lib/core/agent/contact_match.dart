@@ -177,8 +177,14 @@ double _wordSimilarity(String a, String b) {
   final longest = fa.length > fb.length ? fa.length : fb.length;
   if (longest == 0) return 0.0;
   var best = 1 - _distance(fa, fb) / longest;
-  if (_skeleton(fa).length >= 2 && _skeleton(fa) == _skeleton(fb)) {
+  final sameSkeleton =
+      _skeleton(fa).length >= 2 && _skeleton(fa) == _skeleton(fb);
+  if (sameSkeleton) {
+    // Only vowels differ ("Robin" / "Rabin"): a spelling variant.
     if (best < 0.8) best = 0.8;
+  } else if (best < 0.85) {
+    // A different consonant ("Rabbi" / "Rabin") is a different name.
+    best = best * 0.8;
   }
   final short = a.length <= b.length ? a : b;
   final long = a.length <= b.length ? b : a;
@@ -186,7 +192,7 @@ double _wordSimilarity(String a, String b) {
   // A name inside a longer word ("rabin" in "snkrabin"): partial match.
   final shorter = fa.length <= fb.length ? fa : fb;
   final longer = fa.length <= fb.length ? fb : fa;
-  if (shorter.length >= 4 && longer.contains(shorter) && best < 0.82) {
+  if (shorter.length >= 5 && longer.contains(shorter) && best < 0.82) {
     best = 0.82;
   }
   return best;
