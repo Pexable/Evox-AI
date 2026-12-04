@@ -1,10 +1,30 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import admin, auth, chat, me, memory
-from app.core.config import settings
+from app.core.config import get_settings
+from app.db import models  # noqa: F401
+from app.db.session import Base, get_db
+from app.services import auth_service
 
-app = FastAPI(title=settings.app_name)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    s = get_settings()
+    gen = get_db()
+    db = next(gen)
+    try:
+        if s.auto_create_tables:
+            Base.metadata.create_all(bind=db.get_bind())
+        auth_service.seed_admin(db)
+    finally:
+        gen.close()
+    yield
+
+
+app = FastAPI(title=get_settings().app_name, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
