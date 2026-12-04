@@ -323,6 +323,14 @@ class _CallConfirm extends StatelessWidget {
                   : 'কাকে কল করব? একটা বেছে নিন',
               style: theme.textTheme.titleMedium,
             ),
+            if (pending.options.any((o) => o.name != o.number))
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  'খুঁজেছি: ${pending.query}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
             const SizedBox(height: 8),
             for (final option in pending.options)
               Padding(

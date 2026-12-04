@@ -137,6 +137,10 @@ class ChatController extends Notifier<ChatState> {
       final spoken = pending.query.split(RegExp(r'[/|,]')).first.trim();
       if (spoken.isEmpty || option.name == option.number) return;
       if (sameName(spoken, option.name)) return;
+      // Learn only when the user really chose between different people.
+      // A single guess that was just tapped may be wrong: do not remember it.
+      final people = pending.options.map((o) => o.name).toSet();
+      if (people.length < 2) return;
       final repo = ref.read(memoryRepositoryProvider);
       if (!await repo.learningEnabled()) return;
       await repo.add(
