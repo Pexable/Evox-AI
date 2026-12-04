@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Any, Dict, List, Optional
 
 
@@ -99,3 +99,172 @@ class RoboticsTelemetryRequest(BaseModel):
     obstacle_distance_cm: Optional[float] = None
     camera_active: bool = False
     health_status: str = "OK"
+
+# ---------------------------------------------------------------------------
+# Schemas for the modular SQLAlchemy/FastAPI application (v5.2+).
+# The legacy request models above remain for backwards compatibility.
+# ---------------------------------------------------------------------------
+from datetime import datetime
+
+
+class ORMModel(BaseModel):
+    model_config = {"from_attributes": True}
+
+
+class LoginIn(BaseModel):
+    email: str = Field(..., min_length=3, max_length=255)
+    password: str = Field(..., min_length=1, max_length=256)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class RegisterIn(BaseModel):
+    email: str = Field(..., min_length=3, max_length=255)
+    password: str = Field(..., min_length=8, max_length=256)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(..., min_length=20)
+
+
+class UserOut(ORMModel):
+    id: int
+    email: str
+    role: str
+    status: str
+    daily_request_limit: int
+    daily_token_limit: int
+    created_at: datetime
+    last_login_at: datetime | None = None
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserOut
+
+
+class UsageOut(BaseModel):
+    requests_today: int
+    tokens_today: int
+    daily_request_limit: int
+    daily_token_limit: int
+    requests_remaining: int
+    tokens_remaining: int
+    unlimited: bool = False
+
+
+class MeOut(BaseModel):
+    user: UserOut
+    usage: UsageOut
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=256)
+    new_password: str = Field(..., min_length=8, max_length=256)
+
+
+class PingOut(BaseModel):
+    message: str
+    usage: UsageOut
+
+
+class ChatIn(BaseModel):
+    message: str = Field(..., min_length=1, max_length=12000)
+    conversation_id: int | None = None
+
+    @field_validator("message")
+    @classmethod
+    def trim_message(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Message cannot be empty.")
+        return cleaned
+
+
+class MessageOut(ORMModel):
+    id: int
+    role: str
+    content: str
+    created_at: datetime
+
+
+class ConversationOut(ORMModel):
+    id: int
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChatOut(BaseModel):
+    conversation_id: int
+    title: str
+    reply: MessageOut
+    usage: UsageOut
+
+
+class AdminUserOut(ORMModel):
+    id: int
+    email: str
+    role: str
+    status: str
+    daily_request_limit: int
+    daily_token_limit: int
+    created_at: datetime
+    last_login_at: datetime | None = None
+    requests_today: int = 0
+    tokens_today: int = 0
+
+
+class AdminUserUpdate(BaseModel):
+    status: str | None = None
+    daily_request_limit: int | None = Field(default=None, ge=0)
+    daily_token_limit: int | None = Field(default=None, ge=0)
+
+
+class AllowedEmailIn(BaseModel):
+    email: str = Field(..., min_length=3, max_length=255)
+    note: str | None = Field(default=None, max_length=255)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class AllowedEmailOut(ORMModel):
+    id: int
+    email: str
+    note: str | None = None
+    invited_by: str | None = None
+    created_at: datetime
+
+
+class AuditOut(ORMModel):
+    id: int
+    actor_email: str | None = None
+    action: str
+    target: str | None = None
+    detail: str | None = None
+    created_at: datetime
+
+
+class ProviderOut(BaseModel):
+    name: str
+    configured: bool
+    model: str | None = None
+
+
+class SystemOut(BaseModel):
+    app_name: str
+    providers: list[ProviderOut]
