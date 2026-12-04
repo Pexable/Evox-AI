@@ -1,67 +1,31 @@
-"""Application settings, loaded from environment variables / .env file."""
-from functools import lru_cache
-
-from pydantic import EmailStr, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import List
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    app_name: str = "EVOX AI"
+    EVOX_ENV: str = "development"
+    EVOX_SECRET_KEY: str = "dev-secret-key-change-in-prod"
+    EVOX_DB_PATH: str = "evox.db"
+    ADMIN_EMAILS: str = "owner@evox.ai"
+    DEFAULT_DAILY_QUOTA: int = 200
 
-    # Owner account. It is created automatically at startup and is the ONLY admin.
-    admin_email: EmailStr
-    admin_password: str = Field(min_length=10)
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.5-flash"
 
-    # Secret used to sign JWT access tokens. Keep it only on the server.
-    jwt_secret: str = Field(min_length=32)
-    jwt_algorithm: str = "HS256"
-    access_token_minutes: int = Field(default=30, ge=1)
-    refresh_token_days: int = Field(default=30, ge=1)
+    ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_MODEL: str = "claude-3-5-sonnet-latest"
 
-    database_url: str = "sqlite:///./evox.db"
-    auto_create_tables: bool = True
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4o-mini"
 
-    default_daily_request_limit: int = Field(default=100, ge=0)
-    default_daily_token_limit: int = Field(default=100_000, ge=0)
+    UNITX_MQTT_BROKER: str = "mqtt://localhost:1883"
+    UNITX_TOPIC_PREFIX: str = "evox/unitx"
 
-    # AI brains. Keys live ONLY on the server (.env). Leave empty to disable a brain.
-    gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.5-flash-lite"
-    # Optional extra brains. Take current model ids from each vendor's documentation.
-    claude_api_key: str = ""
-    claude_model: str = "claude-haiku-5-5"
-    openai_api_key: str = ""
-    openai_model: str = "gpt-4o-mini"
-    llm_timeout_seconds: int = Field(default=60, ge=5)
-    chat_history_messages: int = Field(default=20, ge=1, le=100)
-    max_message_chars: int = Field(default=4000, ge=1)
-
-    # YouTube Data API v3 key: lets "play this song" pick the exact video. Optional.
-    youtube_api_key: str = ""
-
-    # Voice (speech to text through the AI brain). Empty model = use the chat model.
-    voice_model: str = ""
-    voice_max_bytes: int = Field(default=3_000_000, ge=10_000)
-
-    # Memory engine
-    memory_ai_extraction: bool = True  # one extra small AI call to find likes/dislikes
-    memory_max_items: int = Field(default=200, ge=1)
-    memory_max_pending: int = Field(default=50, ge=1)
-
-    login_max_attempts: int = Field(default=5, ge=1)
-    login_window_seconds: int = Field(default=300, ge=1)
-
-    # Comma separated list of allowed browser origins (only needed for a web admin page).
-    cors_origins: str = ""
-
-    @field_validator("admin_email")
-    @classmethod
-    def _lower_email(cls, v: str) -> str:
-        return str(v).strip().lower()
+    @property
+    def admin_email_list(self) -> List[str]:
+        return [e.strip().lower() for e in self.ADMIN_EMAILS.split(",") if e.strip()]
 
 
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()  # type: ignore[call-arg]
+settings = Settings()

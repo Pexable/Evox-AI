@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>EVOX AI — Full Admin User & Tool Management</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 1050px; margin: 1.5rem auto; padding: 0 1rem; background: #0f172a; color: #e2e8f0; }
+    .card { background: #1e293b; padding: 1rem 1.25rem; border-radius: 8px; margin-bottom: 1rem; }
+    input, select, button { padding: 0.45rem 0.7rem; margin: 0.2rem; border-radius: 6px; border: 1px solid #334155; }
+    input, select { background: #0f172a; color: #f8fafc; }
+    button { background: #3b82f6; color: white; border: none; cursor: pointer; font-weight: bold; }
+    button.danger { background: #dc2626; }
+    button.secondary { background: #475569; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.92rem; }
+    th, td { border: 1px solid #334155; padding: 0.5rem; text-align: left; }
+    th { background: #0f172a; }
+    pre { background: #020617; padding: 0.75rem; border-radius: 6px; overflow-x: auto; max-height: 180px; }
+  </style>
+</head>
+<body>
+  <h1>EVOX AI — Full Admin Management Console</h1>
+  <p><em>Learn. Adapt. Evolve.</em> — Persistent User Whitelisting, Quotas, Suspension & Dynamic Tools</p>
+
+  <div class="card">
+    <h3>1. Admin Authentication</h3>
+    <input id="apiUrl" value="http://127.0.0.1:8000" size="28" />
+    <input id="adminEmail" value="owner@evox.ai" size="24" />
+    <button onclick="loginAdmin()">Login & Load Data</button>
+  </div>
+
+  <div class="card">
+    <h3>2. User & Quota Management</h3>
+    <input id="uEmail" placeholder="user@example.com" size="24" />
+    <select id="uRole"><option value="user">user</option><option value="admin">admin</option></select>
+    <input id="uQuota" type="number" value="200" style="width:90px" />
+    <label><input id="uAllowed" type="checkbox" checked /> Allowed</label>
+    <label><input id="uSuspended" type="checkbox" /> Suspended</label>
+    <button onclick="saveUser()">Save User</button>
+    <button class="secondary" onclick="loadUsers()">Refresh Users</button>
+
+    <table>
+      <thead>
+        <tr><th>Email</th><th>Role</th><th>Allowed</th><th>Suspended</th><th>Usage / Quota</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="usersBody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>3. Dynamic Tool Management</h3>
+    <input id="tName" placeholder="tool_name" size="18" />
+    <input id="tDesc" placeholder="Description for agent" size="28" />
+    <input id="tUrl" placeholder="https://api.example.com/hook" size="26" />
+    <select id="tMethod"><option value="POST">POST</option><option value="GET">GET</option><option value="INTENT">INTENT</option></select>
+    <input id="tPerm" placeholder="Permission (e.g. CAMERA)" size="18" />
+    <label><input id="tEnabled" type="checkbox" checked /> Enabled</label>
+    <button onclick="saveTool()">Register / Update Tool</button>
+    <button class="secondary" onclick="loadTools()">Refresh Tools</button>
+
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Method</th><th>Target</th><th>Permission</th><th>Status</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="toolsBody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>Console Log</h3>
+    <pre id="out">Authenticate as admin to manage users and tools.</pre>
+  </div>
+
+  <script>
+    let jwtToken = "";
+    const base = () => document.getElementById("apiUrl").value.replace(/\/$/, "");
+    const headers = () => ({ "Content-Type": "application/json", "Authorization": `Bearer ${jwtToken}` });
+    const show = (d) => document.getElementById("out").textContent = JSON.stringify(d, null, 2);
+
+    async function loginAdmin() {
+      const r = await fetch(`${base()}/api/v1/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: document.getElementById("adminEmail").value })
+      });
+      const data = await r.json();
+      if (data.access_token) {
+        jwtToken = data.access_token;
+        await Promise.all([loadUsers(), loadTools()]);
+      }
+      show(data);
+    }
+
+    async function loadUsers() {
+      const r = await fetch(`${base()}/api/v1/admin/users`, { headers: headers() });
+      const data = await r.json();
+      const tbody = document.getElementById("usersBody");
+      tbody.innerHTML = "";
+      (data.users || []).forEach(u => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${u.email}</td>
+          <td>${u.role}</td>
+          <td>${u.allowed ? "Yes" : "No"}</td>
+          <td>${u.suspended ? "Yes" : "No"}</td>
+          <td>${u.used_today} / ${u.daily_quota}</td>
+          <td>
+            <button onclick="patchUser('${u.email}', {allowed: ${!u.allowed}})">${u.allowed ? "Revoke" : "Approve"}</button>
+            <button class="secondary" onclick="patchUser('${u.email}', {suspended: ${!u.suspended}})">${u.suspended ? "Unsuspend" : "Suspend"}</button>
+            <button class="secondary" onclick="resetQuota('${u.email}')">Reset</button>
+            <button class="danger" onclick="deleteUser('${u.email}')">Delete</button>
+          </td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function saveUser() {
+      const r = await fetch(`${base()}/api/v1/admin/users`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({
+          email: document.getElementById("uEmail").value,
+          role: document.getElementById("uRole").value,
+          daily_quota: Number(document.getElementById("uQuota").value),
+          allowed: document.getElementById("uAllowed").checked,
+          suspended: document.getElementById("uSuspended").checked
+        })
+      });
+      show(await r.json());
+      await loadUsers();
+    }
+
+    async function patchUser(email, body) {
+      const r = await fetch(`${base()}/api/v1/admin/users/${encodeURIComponent(email)}`, {
+        method: "PATCH",
+        headers: headers(),
+        body: JSON.stringify(body)
+      });
+      show(await r.json());
+      await loadUsers();
+    }
+
+    async function resetQuota(email) {
+      const r = await fetch(`${base()}/api/v1/admin/users/${encodeURIComponent(email)}/reset-quota`, {
+        method: "POST",
+        headers: headers()
+      });
+      show(await r.json());
+      await loadUsers();
+    }
+
+    async function deleteUser(email) {
+      const r = await fetch(`${base()}/api/v1/admin/users/${encodeURIComponent(email)}`, {
+        method: "DELETE",
+        headers: headers()
+      });
+      show(await r.json());
+      await loadUsers();
+    }
+
+    async function loadTools() {
+      const r = await fetch(`${base()}/api/v1/admin/tools`, { headers: headers() });
+      const data = await r.json();
+      const tbody = document.getElementById("toolsBody");
+      tbody.innerHTML = "";
+      (data.tools || []).forEach(t => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${t.name}</td>
+          <td>${t.method}</td>
+          <td>${t.endpoint_url}</td>
+          <td>${t.required_permission || "-"}</td>
+          <td>${t.enabled ? "Enabled" : "Disabled"}</td>
+          <td>
+            <button onclick="patchTool('${t.name}', {enabled: ${!t.enabled}})">${t.enabled ? "Disable" : "Enable"}</button>
+            <button class="secondary" onclick="testTool('${t.name}')">Test</button>
+            <button class="danger" onclick="deleteTool('${t.name}')">Delete</button>
+          </td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function saveTool() {
+      const perm = document.getElementById("tPerm").value.trim();
+      const r = await fetch(`${base()}/api/v1/admin/tools`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({
+          name: document.getElementById("tName").value,
+          description: document.getElementById("tDesc").value,
+          endpoint_url: document.getElementById("tUrl").value,
+          method: document.getElementById("tMethod").value,
+          required_permission: perm || null,
+          enabled: document.getElementById("tEnabled").checked
+        })
+      });
+      show(await r.json());
+      await loadTools();
+    }
+
+    async function patchTool(name, body) {
+      const r = await fetch(`${base()}/api/v1/admin/tools/${encodeURIComponent(name)}`, {
+        method: "PATCH",
+        headers: headers(),
+        body: JSON.stringify(body)
+      });
+      show(await r.json());
+      await loadTools();
+    }
+
+    async function testTool(name) {
+      const r = await fetch(`${base()}/api/v1/tools/${encodeURIComponent(name)}/execute`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ arguments: { test: true } })
+      });
+      show(await r.json());
+    }
+
+    async function deleteTool(name) {
+      const r = await fetch(`${base()}/api/v1/admin/tools/${encodeURIComponent(name)}`, {
+        method: "DELETE",
+        headers: headers()
+      });
+      show(await r.json());
+      await loadTools();
+    }
+  </script>
+</body>
+</html>
