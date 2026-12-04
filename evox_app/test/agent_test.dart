@@ -182,6 +182,20 @@ void main() {
         expect(top('নাইম'), 'Naim');
       });
 
+      test('the exact word inside a longer name beats a lookalike', () {
+        const book = [
+          ContactEntry('Rabbi Vai', ['01752179999']),
+          ContactEntry('Snk Rabin 18/2', ['01700000011']),
+          ContactEntry('Snk Rabin 6EB', ['01700000012']),
+          ContactEntry('Snk Rabbi 17/2', ['01700000013']),
+        ];
+        for (final q in ['Rabin', 'রবিন / Rabin']) {
+          final names = matchContacts(book, q).map((o) => o.name).toSet();
+          expect(names, {'Snk Rabin 18/2', 'Snk Rabin 6EB'}, reason: q);
+        }
+        expect(matchContacts(book, 'Rabbi').first.name, 'Rabbi Vai');
+      });
+
       test('different people are not mixed up', () {
         expect(matchContacts(maria, 'Zoya'), isEmpty);
       });

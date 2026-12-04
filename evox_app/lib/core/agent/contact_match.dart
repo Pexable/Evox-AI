@@ -205,19 +205,27 @@ bool sameName(String a, String b) =>
 double _nameScore(List<String> query, List<String> contact) {
   if (query.isEmpty || contact.isEmpty) return 0.0;
   if (query.join(' ') == contact.join(' ')) return 1.0;
-  var total = 0.0;
+  final bests = <double>[];
   for (final q in query) {
     var best = 0.0;
     for (final c in contact) {
       final s = _wordSimilarity(q, c);
       if (s > best) best = s;
     }
-    total += best;
+    bests.add(best);
   }
-  final match = total / query.length;
-  if (match < 0.75) return 0.0;
-  final coverage = query.length >= contact.length ? 1.0 : query.length / contact.length;
-  return match * (0.6 + 0.4 * coverage);
+  final mean = bests.reduce((a, b) => a + b) / bests.length;
+  if (mean < 0.75) return 0.0;
+  final coverage =
+      query.length >= contact.length ? 1.0 : query.length / contact.length;
+  // Every spoken word is in the contact name (maybe with other words like
+  // "Snk Rabin 18/2"): this beats any merely similar-looking name.
+  final weakest = bests.reduce((a, b) => a < b ? a : b);
+  if (weakest >= 0.92) {
+    final tier = 0.93 + 0.07 * coverage;
+    return tier > 0.99 ? 0.99 : tier;
+  }
+  return mean * (0.6 + 0.4 * coverage);
 }
 
 /// Finds contacts for a spoken/typed name, best match first.
