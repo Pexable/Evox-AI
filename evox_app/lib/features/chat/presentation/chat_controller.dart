@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/agent/agent_actions.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/providers.dart';
 import '../../account/domain/account_models.dart';
@@ -49,14 +50,21 @@ class ChatController extends Notifier<ChatState> {
       final reply = await ref
           .read(chatRepositoryProvider)
           .send(message, conversationId: conversationId);
+      final parsed = AgentActions.parse(reply.reply);
       state = ChatState(
         messages: [
           ...state.messages,
-          ChatMessage(role: 'assistant', content: reply.reply),
+          ChatMessage(
+            role: 'assistant',
+            content: parsed.text.isEmpty ? 'ঠিক আছে।' : parsed.text,
+          ),
         ],
         conversationId: reply.conversationId,
         usage: reply.usage,
       );
+      for (final action in parsed.actions) {
+        await AgentActions.run(action);
+      }
       return true;
     } on AppException catch (e) {
       state = ChatState(
@@ -76,7 +84,15 @@ class ChatController extends Notifier<ChatState> {
   Future<void> openConversation(int id) async {
     if (state.sending) return;
     try {
-      final messages = await ref.read(chatRepositoryProvider).messages(id);
+      final loaded = await ref.read(chatRepositoryProvider).messages(id);
+      final messages = loaded
+          .map(
+            (m) => ChatMessage(
+              role: m.role,
+              content: AgentActions.strip(m.content),
+            ),
+          )
+          .toList();
       state = ChatState(
         messages: messages,
         conversationId: id,
