@@ -22,6 +22,10 @@ final adminProvidersProvider = FutureProvider.autoDispose<List<ProviderInfo>>(
   (ref) => ref.watch(adminRepositoryProvider).providers(),
 );
 
+final adminToolsProvider = FutureProvider.autoDispose<List<ToolPackageInfo>>(
+  (ref) => ref.watch(adminRepositoryProvider).tools(),
+);
+
 String errorText(Object error) =>
     error is AppException ? error.message : 'Something went wrong.';
 

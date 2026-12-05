@@ -1,0 +1,17 @@
+{
+  "schema": "evox-tool/1",
+  "name": "wikipedia_bn",
+  "version": "1.0.0",
+  "title": "বাংলা উইকিপিডিয়া",
+  "description": "Opens Bangla Wikipedia with a search for a topic. Use when the user wants to read about a person, place or subject on Wikipedia.",
+  "audience": "all",
+  "kind": "open_url",
+  "input": {
+    "name": "topic",
+    "description": "the topic to search for, e.g. বাংলাদেশ",
+    "max_length": 100
+  },
+  "open_url": {
+    "template": "https://bn.wikipedia.org/w/index.php?search={input}"
+  }
+}

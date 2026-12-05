@@ -7,6 +7,7 @@ This repository contains the EVOX AI Android-first Flutter client and Python/Fas
 
 - `evox_app/` — Flutter client, Riverpod state management, login/registration, chat, voice, memory, and owner-only admin screens.
 - `backend/` — FastAPI API, SQLAlchemy persistence, invitation gating, refresh-token authentication, per-user quotas, memory learning, and multi-provider LLM routing.
+- `docs/PLUGINS.md` — how to add new tools/plugins (JSON files, no new APK).
 - `android_native/` — Kotlin device bridge source for Android permission and camera integration.
 - `admin_web/` — browser admin console assets.
 - `.github/workflows/build-apk.yml` — backend tests, Flutter analysis/tests, release APK build and GitHub Release upload.

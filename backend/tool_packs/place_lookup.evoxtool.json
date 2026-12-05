@@ -1,0 +1,23 @@
+{
+  "schema": "evox-tool/1",
+  "name": "place_lookup",
+  "version": "1.0.0",
+  "title": "জায়গার তথ্য",
+  "description": "Looks up a city or place and returns its country, region, latitude, longitude, population and time zone. Use when the user asks where a place is.",
+  "audience": "all",
+  "kind": "http",
+  "input": {
+    "name": "place",
+    "description": "the place name in English, e.g. Dhaka",
+    "max_length": 80
+  },
+  "http": {
+    "method": "GET",
+    "url": "https://geocoding-api.open-meteo.com/v1/search",
+    "query_param": "name",
+    "static_query": { "count": "1", "language": "en", "format": "json" },
+    "read_only": true,
+    "timeout_seconds": 10,
+    "max_response_chars": 1500
+  }
+}

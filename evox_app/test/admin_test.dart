@@ -69,6 +69,44 @@ class _FakeAdminRepository implements AdminRepository {
         ),
       ];
 
+  final toolList = <ToolPackageInfo>[
+    const ToolPackageInfo(
+      name: 'wiki_bn',
+      title: 'Wiki',
+      version: '1.0.0',
+      kind: 'open_url',
+      audience: 'all',
+      enabled: true,
+      description: 'Searches Wikipedia.',
+      source: 'admin_app',
+      versions: ['1.0.0'],
+    ),
+  ];
+  final installed = <Map<String, dynamic>>[];
+
+  @override
+  Future<List<ToolPackageInfo>> tools() async => List.of(toolList);
+
+  @override
+  Future<void> checkTool(Map<String, dynamic> manifest) async {}
+
+  @override
+  Future<ToolInstallResult> installTool(Map<String, dynamic> manifest) async {
+    installed.add(manifest);
+    return ToolInstallResult('created', toolList.first);
+  }
+
+  @override
+  Future<ToolPackageInfo> setToolEnabled(String name, bool enabled) async =>
+      toolList.first;
+
+  @override
+  Future<ToolPackageInfo> rollbackTool(String name, String version) async =>
+      toolList.first;
+
+  @override
+  Future<void> deleteTool(String name) async {}
+
   @override
   Future<List<ProviderInfo>> providers() async => const [
         ProviderInfo(name: 'gemini', configured: true, model: 'gemini-test'),
@@ -147,5 +185,31 @@ void main() {
     expect(find.text('gemini'), findsOneWidget);
     expect(find.text('gemini-test'), findsOneWidget);
     expect(find.text('Key set'), findsOneWidget);
+  });
+
+  testWidgets('tools tab lists installed tools and installs a pasted file',
+      (tester) async {
+    final repo = _FakeAdminRepository();
+    await tester.pumpWidget(_app(repo));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Tools'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wiki  •  v1.0.0'), findsOneWidget);
+
+    await tester.tap(find.text('Install a tool'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'not json');
+    await tester.tap(find.widgetWithText(FilledButton, 'Install'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('not a valid JSON'), findsOneWidget);
+    expect(repo.installed, isEmpty);
+
+    await tester.enterText(find.byType(TextField).first, '{"name":"x"}');
+    await tester.tap(find.widgetWithText(FilledButton, 'Install'));
+    await tester.pumpAndSettle();
+    expect(repo.installed, [
+      {'name': 'x'},
+    ]);
   });
 }

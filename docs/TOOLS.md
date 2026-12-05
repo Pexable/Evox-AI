@@ -32,6 +32,10 @@ tag from the text and carries out the action. Only the fixed tools below exist; 
 Free quota: 10,000 units per day, one search costs 100, so about 100 songs per day. Each successful
 search counts as one request for the user (the owner has no limit).
 
+## Extra tools
+
+The owner can add more tools without a new APK: see docs/PLUGINS.md (Admin panel -> Tools).
+
 ## Not built yet
 
 Gallery search, sending messages, alarms/calendar, controlling other apps. Gallery search needs the

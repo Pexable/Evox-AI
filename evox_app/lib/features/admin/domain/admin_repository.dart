@@ -21,4 +21,15 @@ abstract class AdminRepository {
 
   Future<List<AuditEntry>> audit();
   Future<List<ProviderInfo>> providers();
+
+  // ---- extra tools (plugins) ----
+  Future<List<ToolPackageInfo>> tools();
+
+  /// Checks a tool file without installing it. Throws AppException when it is not valid.
+  Future<void> checkTool(Map<String, dynamic> manifest);
+
+  Future<ToolInstallResult> installTool(Map<String, dynamic> manifest);
+  Future<ToolPackageInfo> setToolEnabled(String name, bool enabled);
+  Future<ToolPackageInfo> rollbackTool(String name, String version);
+  Future<void> deleteTool(String name);
 }

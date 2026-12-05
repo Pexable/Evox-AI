@@ -1,13 +1,17 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import admin, auth, chat, me, memory, tools, voice
+from app.api.v1 import admin, admin_tools, auth, chat, me, memory, tools, voice
 from app.core.config import get_settings
 from app.db import models  # noqa: F401
 from app.db.session import Base, get_db
-from app.services import auth_service
+from app.services import auth_service, tool_registry
+
+
+log = logging.getLogger("evox.tools")
 
 
 @asynccontextmanager
@@ -19,6 +23,8 @@ async def lifespan(app: FastAPI):
         if s.auto_create_tables:
             Base.metadata.create_all(bind=db.get_bind())
         auth_service.seed_admin(db)
+        for line in tool_registry.sync_pack_files(db, s.tools_packs_dir):
+            log.info("Tool pack %s", line)
     finally:
         gen.close()
     yield
@@ -43,6 +49,7 @@ app.include_router(memory.router, prefix=API_V1_PREFIX)
 app.include_router(voice.router, prefix=API_V1_PREFIX)
 app.include_router(tools.router, prefix=API_V1_PREFIX)
 app.include_router(admin.router, prefix=API_V1_PREFIX)
+app.include_router(admin_tools.router, prefix=API_V1_PREFIX)
 
 
 @app.get("/health")

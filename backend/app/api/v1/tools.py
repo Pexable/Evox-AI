@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.db.models import User
 from app.db.session import get_db
-from app.services import chat_service, contact_tool, quota_service
+from app.services import chat_service, contact_tool, quota_service, tool_registry
 from app.services.youtube_service import YouTubeClient, get_youtube
 
 router = APIRouter(prefix="/tools", tags=["tools"])
@@ -69,3 +69,11 @@ def contact_result(
     if body.conversation_id is not None:
         chat_service.record_contact_result(db, user, body.conversation_id, response)
     return response
+
+
+@router.get("/registry")
+def tool_registry_for_phone(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    """The extra tools the owner switched on (what this user may use). No secrets inside."""
+    return {"tools": tool_registry.phone_registry(db, user)}

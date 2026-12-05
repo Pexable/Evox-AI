@@ -180,3 +180,44 @@ class UserSetting(Base):
     )
     # False = EVOX must not learn anything new from this user's chats.
     memory_learning: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class ToolPackage(Base):
+    """An extra tool installed by the owner (see app/services/tool_manifest.py)."""
+
+    __tablename__ = "tool_packages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
+    version: Mapped[str] = mapped_column(String(20), nullable=False)
+    title: Mapped[str] = mapped_column(String(60), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    audience: Mapped[str] = mapped_column(String(10), default="all", nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    manifest_json: Mapped[str] = mapped_column(Text, nullable=False)
+    checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    source: Mapped[str] = mapped_column(String(20), default="admin_app", nullable=False)
+    installed_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class ToolPackageVersion(Base):
+    """Every installed version is kept, so the owner can go back to an older one."""
+
+    __tablename__ = "tool_package_versions"
+    __table_args__ = (UniqueConstraint("name", "version", name="uq_tool_version"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(40), index=True, nullable=False)
+    version: Mapped[str] = mapped_column(String(20), nullable=False)
+    manifest_json: Mapped[str] = mapped_column(Text, nullable=False)
+    checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    installed_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )

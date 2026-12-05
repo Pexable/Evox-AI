@@ -5,6 +5,7 @@ import '../../auth/presentation/auth_controller.dart';
 import 'activity_tab.dart';
 import 'invites_tab.dart';
 import 'system_tab.dart';
+import 'tools_tab.dart';
 import 'users_tab.dart';
 
 /// Owner-only screen. The server checks the admin role on every call, so
@@ -22,16 +23,19 @@ class AdminPage extends ConsumerWidget {
     });
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Admin panel'),
           bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: 'Users'),
               Tab(text: 'Invites'),
               Tab(text: 'Activity'),
               Tab(text: 'System'),
+              Tab(text: 'Tools'),
             ],
           ),
         ),
@@ -41,6 +45,7 @@ class AdminPage extends ConsumerWidget {
             InvitesTab(),
             ActivityTab(),
             SystemTab(),
+            ToolsTab(),
           ],
         ),
       ),

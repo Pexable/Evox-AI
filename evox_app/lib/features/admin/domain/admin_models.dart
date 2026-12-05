@@ -94,3 +94,70 @@ class ProviderInfo {
   final bool configured;
   final String? model;
 }
+
+/// An extra tool (plugin) installed on the server.
+class ToolPackageInfo {
+  const ToolPackageInfo({
+    required this.name,
+    required this.title,
+    required this.version,
+    required this.kind,
+    required this.audience,
+    required this.enabled,
+    required this.description,
+    required this.source,
+    required this.versions,
+  });
+
+  factory ToolPackageInfo.fromJson(Map<String, dynamic> json) => ToolPackageInfo(
+        name: json['name'] as String,
+        title: json['title'] as String,
+        version: json['version'] as String,
+        kind: json['kind'] as String,
+        audience: json['audience'] as String,
+        enabled: json['enabled'] as bool,
+        description: (json['description'] as String?) ?? '',
+        source: (json['source'] as String?) ?? '',
+        versions: [
+          for (final v in (json['versions'] as List<dynamic>? ?? <dynamic>[]))
+            v as String,
+        ],
+      );
+
+  final String name;
+  final String title;
+  final String version;
+
+  /// `open_url`, `http` or `instruction`.
+  final String kind;
+
+  /// `all` or `admin`.
+  final String audience;
+  final bool enabled;
+  final String description;
+  final String source;
+
+  /// Every installed version, newest first.
+  final List<String> versions;
+
+  String get kindLabel {
+    switch (kind) {
+      case 'open_url':
+        return 'Opens a link on the phone';
+      case 'http':
+        return 'Server calls a web service';
+      case 'instruction':
+        return 'Extra guidance for the AI';
+      default:
+        return kind;
+    }
+  }
+}
+
+/// What happened when a tool file was installed: created, upgraded or unchanged.
+class ToolInstallResult {
+  const ToolInstallResult(this.outcome, this.tool);
+
+  final String outcome;
+  final ToolPackageInfo tool;
+}

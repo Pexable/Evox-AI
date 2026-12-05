@@ -52,6 +52,14 @@ class _FakeTools implements ToolsRepository {
   final AppException? error;
   final queries = <String>[];
   final reports = <ContactLookup>[];
+  List<CustomTool> custom = const [];
+  int customCalls = 0;
+
+  @override
+  Future<List<CustomTool>> customTools() async {
+    customCalls++;
+    return custom;
+  }
 
   @override
   Future<void> reportContactResult({
@@ -234,6 +242,53 @@ void main() {
     test('unknown name gives nothing', () {
       expect(matchContacts(_book, 'Zoya'), isEmpty);
       expect(matchContacts(_book, '  '), isEmpty);
+    });
+  });
+
+  group('extra tools installed by the owner', () {
+    const wiki = CustomTool(
+      name: 'wikipedia_bn',
+      template: 'https://bn.wikipedia.org/w/index.php?search={input}',
+      maxLength: 20,
+    );
+
+    test('the link is built from the template and the text is encoded', () {
+      final uri = wiki.uriFor('বাংলাদেশ  ');
+      expect(uri!.host, 'bn.wikipedia.org');
+      expect(uri.queryParameters['search'], 'বাংলাদেশ');
+    });
+
+    test('empty input, long input and a non-https template are handled', () {
+      expect(wiki.uriFor('   '), isNull);
+      expect(wiki.uriFor('a' * 50)!.queryParameters['search'], 'a' * 20);
+      const plain = CustomTool(name: 'x', template: 'http://a.com/?q={input}');
+      expect(plain.uriFor('hi'), isNull);
+    });
+
+    test('the AI text cannot change the host', () {
+      const open = CustomTool(name: 'x', template: 'https://a.com/?q={input}');
+      final uri = open.uriFor('@evil.com/ and ../../x');
+      expect(uri!.host, 'a.com');
+    });
+
+    test('an unknown tag is run through the installed tool list', () async {
+      final opener = _FakeOpener();
+      final tools = _FakeTools()..custom = const [wiki];
+      final runner = _runner(opener: opener, tools: tools);
+      final out =
+          await runner.perform(const AgentAction('wikipedia_bn', 'ঢাকা'));
+      expect(out.note, isNull);
+      expect(opener.opened.single.host, 'bn.wikipedia.org');
+      await runner.perform(const AgentAction('wikipedia_bn', 'চট্টগ্রাম'));
+      expect(tools.customCalls, 1); // the list is kept after the first look
+    });
+
+    test('a tool that is not installed does nothing', () async {
+      final opener = _FakeOpener();
+      final out = await _runner(opener: opener)
+          .perform(const AgentAction('wikipedia_bn', 'ঢাকা'));
+      expect(opener.opened, isEmpty);
+      expect(out.note, isNotNull);
     });
   });
 

@@ -74,4 +74,48 @@ class AdminRepositoryImpl implements AdminRepository {
         .map((e) => ProviderInfo.fromJson(e as Map<String, dynamic>))
         .toList();
   }
+
+  @override
+  Future<List<ToolPackageInfo>> tools() async {
+    final rows = await _api.getList('/admin/tools');
+    return rows
+        .map((e) => ToolPackageInfo.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<void> checkTool(Map<String, dynamic> manifest) async {
+    await _api.post('/admin/tools/validate', data: {'manifest': manifest});
+  }
+
+  @override
+  Future<ToolInstallResult> installTool(Map<String, dynamic> manifest) async {
+    final json = await _api.post('/admin/tools', data: {'manifest': manifest});
+    return ToolInstallResult(
+      json['outcome'] as String,
+      ToolPackageInfo.fromJson(json['tool'] as Map<String, dynamic>),
+    );
+  }
+
+  @override
+  Future<ToolPackageInfo> setToolEnabled(String name, bool enabled) async {
+    final json = await _api.patch(
+      '/admin/tools/${Uri.encodeComponent(name)}',
+      data: {'enabled': enabled},
+    );
+    return ToolPackageInfo.fromJson(json);
+  }
+
+  @override
+  Future<ToolPackageInfo> rollbackTool(String name, String version) async {
+    final json = await _api.post(
+      '/admin/tools/${Uri.encodeComponent(name)}/rollback',
+      data: {'version': version},
+    );
+    return ToolPackageInfo.fromJson(json);
+  }
+
+  @override
+  Future<void> deleteTool(String name) =>
+      _api.delete('/admin/tools/${Uri.encodeComponent(name)}');
 }

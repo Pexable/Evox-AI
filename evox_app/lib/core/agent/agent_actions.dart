@@ -19,7 +19,7 @@ class ParsedReply {
 /// and runs them on the phone. Every action only opens an app or a screen,
 /// so the user stays in control (a call only opens the dialer).
 class AgentActions {
-  static final RegExp _tag = RegExp(r'\[\[action:([a-z_]+)\|([^\]]*)\]\]');
+  static final RegExp _tag = RegExp(r'\[\[action:([a-z0-9_]+)\|([^\]]*)\]\]');
 
   static ParsedReply parse(String raw) {
     final actions = <AgentAction>[];

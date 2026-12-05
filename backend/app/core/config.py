@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     memory_max_items: int = Field(default=200, ge=1)
     memory_max_pending: int = Field(default=50, ge=1)
 
+    # Extra tools (plugins). See docs/PLUGINS.md.
+    tools_packs_dir: str = "tool_packs"  # *.evoxtool.json files here are installed at startup
+    tools_max_installed: int = Field(default=50, ge=1)
+    tools_in_prompt_max: int = Field(default=15, ge=1)
+    # False = server-side tools may only call PUBLIC https addresses. Turn on only for your own
+    # robot/devices on a trusted home network (UNIT-X).
+    tools_allow_private_network: bool = False
+
     login_max_attempts: int = Field(default=5, ge=1)
     login_window_seconds: int = Field(default=300, ge=1)
 

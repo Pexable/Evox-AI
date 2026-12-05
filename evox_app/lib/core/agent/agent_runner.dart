@@ -53,13 +53,33 @@ class AgentRunner {
       case 'call':
         return _callNumber(action.arg);
       default:
-        final uri = AgentActions.toUri(action);
+        final uri = AgentActions.toUri(action) ?? await _customUri(action);
         if (uri == null) {
           return const ActionOutcome(note: 'এই কাজটা করা যায়নি।');
         }
         final ok = await opener.open(uri);
         return ActionOutcome(note: ok ? null : 'অ্যাপ বা লিংকটা খোলা যায়নি।');
     }
+  }
+
+  List<CustomTool>? _customTools;
+
+  /// Extra tools installed by the owner (admin panel -> Tools). The list is fetched when a tag
+  /// names a tool the app does not know, then kept; it is fetched again if the name is missing.
+  Future<Uri?> _customUri(AgentAction action) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      if (_customTools == null || attempt == 1) {
+        try {
+          _customTools = await tools.customTools();
+        } catch (_) {
+          return null;
+        }
+      }
+      for (final tool in _customTools!) {
+        if (tool.name == action.tool) return tool.uriFor(action.arg);
+      }
+    }
+    return null;
   }
 
   Future<ActionOutcome> _playSong(String query) async {
