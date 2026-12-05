@@ -27,6 +27,11 @@ if ! grep -q 'TTS_SERVICE' "$MANIFEST"; then
   fi
 fi
 
+# Speech recognizer (wake word "Evox") must be visible to the app on Android 11+.
+if ! grep -q 'android.speech.RecognitionService' "$MANIFEST"; then
+  sed -i 's#<queries>#<queries>\n        <intent><action android:name="android.speech.RecognitionService"/></intent>#' "$MANIFEST"
+fi
+
 # Hands-free mode: the background service that keeps EVOX alive while it listens for "Evox".
 if ! grep -q 'flutter_foreground_task.service.ForegroundService' "$MANIFEST"; then
   sed -i 's#</application>#    <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService" android:foregroundServiceType="microphone" android:stopWithTask="true" android:exported="false" />\n    </application>#' "$MANIFEST"
@@ -40,5 +45,5 @@ if [ -f android/app/build.gradle ]; then
   sed -i -E 's/minSdk(Version)? flutter\.minSdkVersion/minSdk\1 24/' android/app/build.gradle
 fi
 
-grep -n 'uses-permission\|TTS_SERVICE\|usesCleartextTraffic\|ForegroundService' "$MANIFEST"
+grep -n 'uses-permission\|TTS_SERVICE\|RecognitionService\|usesCleartextTraffic\|ForegroundService' "$MANIFEST"
 grep -n 'minSdk' android/app/build.gradle* || true

@@ -11,10 +11,10 @@ import '../../../core/wake/wake_engine.dart';
 import '../../chat/presentation/chat_page.dart';
 import '../../voice/presentation/voice_controller.dart';
 
-typedef WakeEngineFactory = WakeEngine Function(String accessKey);
+typedef WakeEngineFactory = WakeEngine Function();
 
 final wakeEngineFactoryProvider = Provider<WakeEngineFactory>(
-  (ref) => (accessKey) => PorcupineWakeEngine(accessKey),
+  (ref) => () => SpeechWakeEngine(),
 );
 
 final handsFreeServiceProvider =
@@ -25,17 +25,11 @@ enum HandsFreePhase { off, starting, listening, capturing }
 class HandsFreeState {
   const HandsFreeState({
     this.phase = HandsFreePhase.off,
-    this.hasKey = false,
-    this.usingCustomWord = false,
     this.error,
     this.note,
   });
 
   final HandsFreePhase phase;
-  final bool hasKey;
-
-  /// True when the custom "Evox" file is used, false for the built-in test word.
-  final bool usingCustomWord;
   final String? error;
   final String? note;
 
@@ -43,8 +37,6 @@ class HandsFreeState {
 
   HandsFreeState copyWith({
     HandsFreePhase? phase,
-    bool? hasKey,
-    bool? usingCustomWord,
     String? error,
     bool clearError = false,
     String? note,
@@ -52,8 +44,6 @@ class HandsFreeState {
   }) =>
       HandsFreeState(
         phase: phase ?? this.phase,
-        hasKey: hasKey ?? this.hasKey,
-        usingCustomWord: usingCustomWord ?? this.usingCustomWord,
         error: clearError ? null : (error ?? this.error),
         note: clearNote ? null : (note ?? this.note),
       );
@@ -87,40 +77,12 @@ class HandsFreeController extends Notifier<HandsFreeState> {
     return const HandsFreeState();
   }
 
-  Future<void> load() async {
-    final key = await ref.read(tokenStorageProvider).wakeAccessKey;
-    if (_disposed) return;
-    state = state.copyWith(hasKey: key != null && key.isNotEmpty);
-  }
-
-  Future<void> saveKey(String key) async {
-    final trimmed = key.trim();
-    if (trimmed.length < 20) {
-      state = state.copyWith(error: 'AccessKey ঠিক নেই। Picovoice Console থেকে পুরোটা কপি করুন।');
-      return;
-    }
-    await ref.read(tokenStorageProvider).saveWakeAccessKey(trimmed);
-    state = state.copyWith(hasKey: true, clearError: true);
-  }
-
-  Future<void> clearKey() async {
-    await disable();
-    await ref.read(tokenStorageProvider).clearWakeAccessKey();
-    state = state.copyWith(hasKey: false, clearError: true);
-  }
-
   /// Starts hands-free mode. Must be called while the app is on screen (an Android rule for
   /// microphone services).
   Future<void> enable({bool askOverlay = true}) async {
     if (state.phase != HandsFreePhase.off) return;
-    final key = await ref.read(tokenStorageProvider).wakeAccessKey;
-    if (key == null || key.isEmpty) {
-      state = state.copyWith(error: 'আগে Picovoice AccessKey সেভ করুন।');
-      return;
-    }
     state = state.copyWith(
       phase: HandsFreePhase.starting,
-      hasKey: true,
       clearError: true,
       clearNote: true,
     );
@@ -148,7 +110,7 @@ class HandsFreeController extends Notifier<HandsFreeState> {
       state = state.copyWith(phase: HandsFreePhase.off, error: serviceProblem);
       return;
     }
-    if (!await _startEngine(key)) {
+    if (!await _startEngine()) {
       await service.stop();
       if (!_disposed) state = state.copyWith(phase: HandsFreePhase.off);
       return;
@@ -167,8 +129,8 @@ class HandsFreeController extends Notifier<HandsFreeState> {
     state = state.copyWith(phase: HandsFreePhase.off);
   }
 
-  Future<bool> _startEngine(String key) async {
-    final engine = ref.read(wakeEngineFactoryProvider)(key);
+  Future<bool> _startEngine() async {
+    final engine = ref.read(wakeEngineFactoryProvider)();
     _engine = engine;
     final result = await engine.start(
       onWake: _onWake,
@@ -181,7 +143,6 @@ class HandsFreeController extends Notifier<HandsFreeState> {
       state = state.copyWith(error: result.problem);
       return false;
     }
-    state = state.copyWith(usingCustomWord: result.custom);
     return true;
   }
 
@@ -218,9 +179,7 @@ class HandsFreeController extends Notifier<HandsFreeState> {
       _scheduleResume(); // wait until the answer has been read aloud
       return;
     }
-    final key = await ref.read(tokenStorageProvider).wakeAccessKey;
-    if (_disposed || state.phase != HandsFreePhase.capturing) return;
-    if (key == null || !await _startEngine(key)) {
+    if (!await _startEngine()) {
       if (_disposed) return;
       await ref.read(handsFreeServiceProvider).stop();
       state = state.copyWith(phase: HandsFreePhase.off);

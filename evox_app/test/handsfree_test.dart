@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:evox_app/core/providers.dart';
-import 'package:evox_app/core/storage/token_storage.dart';
 import 'package:evox_app/core/voice/audio_capture.dart';
 import 'package:evox_app/core/wake/handsfree_service.dart';
 import 'package:evox_app/core/wake/wake_engine.dart';
@@ -10,20 +9,6 @@ import 'package:evox_app/features/voice/domain/voice_repository.dart';
 import 'package:evox_app/features/voice/presentation/voice_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-class _Storage extends TokenStorage {
-  _Storage(this.key);
-  String? key;
-
-  @override
-  Future<String?> get wakeAccessKey async => key;
-
-  @override
-  Future<void> saveWakeAccessKey(String k) async => key = k;
-
-  @override
-  Future<void> clearWakeAccessKey() async => key = null;
-}
 
 class _Engine implements WakeEngine {
   int starts = 0, stops = 0;
@@ -36,7 +21,7 @@ class _Engine implements WakeEngine {
   }) async {
     starts++;
     wake = onWake;
-    return const WakeStart(custom: true);
+    return const WakeStart();
   }
 
   @override
@@ -49,10 +34,12 @@ class _Service implements HandsFreeService {
   @override
   Future<String?> prepare({bool askOverlay = true}) async => null;
 
+  String? startProblem;
+
   @override
   Future<String?> start() async {
     starts++;
-    return null;
+    return startProblem;
   }
 
   @override
@@ -97,13 +84,12 @@ void main() {
   late _Service service;
   late _Capture capture;
 
-  ProviderContainer make(String? key) {
+  ProviderContainer make() {
     engine = _Engine();
     service = _Service();
     capture = _Capture();
     final c = ProviderContainer(overrides: [
-      tokenStorageProvider.overrideWithValue(_Storage(key)),
-      wakeEngineFactoryProvider.overrideWithValue((_) => engine),
+      wakeEngineFactoryProvider.overrideWithValue(() => engine),
       handsFreeServiceProvider.overrideWithValue(service),
       audioCaptureProvider.overrideWithValue(capture),
       voiceRepositoryProvider.overrideWithValue(_Voice()),
@@ -112,24 +98,26 @@ void main() {
     return c;
   }
 
-  test('enable without an AccessKey shows an error and starts nothing', () async {
-    final c = make(null);
+  test('wake word spellings are recognised', () {
+    expect(heardWakeWord('Evox'), isTrue);
+    expect(heardWakeWord('hey e-vox open youtube'), isTrue);
+    expect(heardWakeWord('ইভক্স'), isTrue);
+    expect(heardWakeWord('hello there'), isFalse);
+    expect(heardWakeWord(''), isFalse);
+  });
+
+  test('a service problem keeps hands-free off and shows the error', () async {
+    final c = make();
+    service.startProblem = 'service failed';
     await c.read(handsFreeControllerProvider.notifier).enable();
     final s = c.read(handsFreeControllerProvider);
     expect(s.phase, HandsFreePhase.off);
-    expect(s.error, isNotNull);
-    expect(service.starts, 0);
+    expect(s.error, 'service failed');
     expect(engine.starts, 0);
   });
 
-  test('a too-short AccessKey is refused', () async {
-    final c = make(null);
-    await c.read(handsFreeControllerProvider.notifier).saveKey('abc');
-    expect(c.read(handsFreeControllerProvider).hasKey, isFalse);
-  });
-
-  test('enable with a key starts the service and the engine', () async {
-    final c = make('k' * 40);
+  test('enable starts the service and the engine', () async {
+    final c = make();
     await c.read(handsFreeControllerProvider.notifier).enable();
     expect(c.read(handsFreeControllerProvider).phase, HandsFreePhase.listening);
     expect(service.starts, 1);
@@ -137,7 +125,7 @@ void main() {
   });
 
   test('the wake word stops the engine and starts recording', () async {
-    final c = make('k' * 40);
+    final c = make();
     c.listen(voiceControllerProvider, (_, __) {}); // keep it alive
     final ctl = c.read(handsFreeControllerProvider.notifier);
     await ctl.enable();
@@ -151,7 +139,7 @@ void main() {
   });
 
   test('disable stops the engine and the service', () async {
-    final c = make('k' * 40);
+    final c = make();
     final ctl = c.read(handsFreeControllerProvider.notifier);
     await ctl.enable();
     await ctl.disable();
