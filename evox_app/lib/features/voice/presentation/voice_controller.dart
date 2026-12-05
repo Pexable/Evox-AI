@@ -13,6 +13,13 @@ enum VoicePhase { idle, recording, transcribing }
 /// Recordings longer than this stop by themselves and are sent.
 const maxRecordingSeconds = 60;
 
+/// Hands-free recording (after the wake word) stops by itself when you stop talking:
+/// louder than [speechDb] counts as speech, [silenceTicks] quiet checks (every 250 ms) in a row
+/// end the recording, and nothing said for [noSpeechTicks] checks cancels it.
+const speechDb = -35.0;
+const silenceTicks = 6;
+const noSpeechTicks = 28;
+
 /// Anything shorter than this (16 kHz, 16-bit mono = 32000 bytes/second) is a mis-tap.
 const _minWavBytes = 6400; // 0.2 s
 
@@ -57,6 +64,7 @@ class VoiceState {
 
 class VoiceController extends Notifier<VoiceState> {
   Timer? _timer;
+  Timer? _levelTimer;
   AudioCapture? _capture;
   bool _disposed = false;
 
@@ -65,6 +73,7 @@ class VoiceController extends Notifier<VoiceState> {
     ref.onDispose(() {
       _disposed = true;
       _timer?.cancel();
+      _levelTimer?.cancel();
       if (state.phase == VoicePhase.recording) {
         _capture?.cancel();
       }
@@ -73,7 +82,8 @@ class VoiceController extends Notifier<VoiceState> {
   }
 
   /// Starts recording. Does nothing while busy.
-  Future<void> start() async {
+  /// With [autoStop] the recording ends by itself after you stop talking (hands-free).
+  Future<void> start({bool autoStop = false}) async {
     if (state.phase != VoicePhase.idle) return;
     await stopSpeaking();
     final AudioCapture capture = ref.read(audioCaptureProvider);
@@ -107,12 +117,41 @@ class VoiceController extends Notifier<VoiceState> {
         finish();
       }
     });
+    if (autoStop) _watchLevel(capture);
+  }
+
+  void _watchLevel(AudioCapture capture) {
+    var heardSpeech = false;
+    var quiet = 0;
+    var waited = 0;
+    var busy = false;
+    _levelTimer?.cancel();
+    _levelTimer = Timer.periodic(const Duration(milliseconds: 250), (timer) async {
+      if (busy || _disposed || state.phase != VoicePhase.recording) return;
+      busy = true;
+      final db = await capture.level();
+      busy = false;
+      if (db == null || _disposed || state.phase != VoicePhase.recording) return;
+      if (db > speechDb) {
+        heardSpeech = true;
+        quiet = 0;
+      } else if (heardSpeech) {
+        if (++quiet >= silenceTicks) {
+          timer.cancel();
+          await finish();
+        }
+      } else if (++waited >= noSpeechTicks) {
+        timer.cancel();
+        await cancel();
+      }
+    });
   }
 
   /// Stops recording and turns the speech into text ([VoiceState.transcript]).
   Future<void> finish() async {
     if (state.phase != VoicePhase.recording) return;
     _timer?.cancel();
+    _levelTimer?.cancel();
     state = state.copyWith(phase: VoicePhase.transcribing);
     try {
       final Uint8List? wav = await _capture?.stop();
@@ -145,6 +184,7 @@ class VoiceController extends Notifier<VoiceState> {
   Future<void> cancel() async {
     if (_disposed || state.phase != VoicePhase.recording) return;
     _timer?.cancel();
+    _levelTimer?.cancel();
     await _capture?.cancel();
     if (_disposed) return;
     state = state.copyWith(phase: VoicePhase.idle, seconds: 0);

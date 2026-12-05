@@ -13,6 +13,10 @@ import 'history_page.dart';
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key});
 
+  /// How many chat screens are open right now (the hands-free listener checks this).
+  static int openCount = 0;
+  static bool get isOpen => openCount > 0;
+
   @override
   ConsumerState<ChatPage> createState() => _ChatPageState();
 }
@@ -27,10 +31,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   void initState() {
     super.initState();
     _voiceCtl = ref.read(voiceControllerProvider.notifier);
+    ChatPage.openCount++;
   }
 
   @override
   void dispose() {
+    ChatPage.openCount--;
     // Leaving the chat stops any recording or reading. Done after this frame,
     // because a provider must not change while the widget tree is closing.
     final voice = _voiceCtl;

@@ -25,6 +25,12 @@ class _FakeCapture implements AudioCapture {
   bool cancelled = false;
 
   @override
+  Future<bool> ensurePermission() async => granted;
+
+  @override
+  Future<double?> level() async => null;
+
+  @override
   Future<bool> start() async => granted;
 
   @override

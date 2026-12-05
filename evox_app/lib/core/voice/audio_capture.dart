@@ -5,6 +5,12 @@ import 'package:record/record.dart';
 
 /// Records the microphone. Kept behind an interface so tests use a fake.
 abstract class AudioCapture {
+  /// Asks for the microphone permission when needed. True = granted.
+  Future<bool> ensurePermission();
+
+  /// The current loudness in dB (about -60 quiet ... 0 very loud) while recording, or null.
+  Future<double?> level();
+
   /// Starts recording. Returns false when the microphone permission was refused.
   Future<bool> start();
 
@@ -24,6 +30,19 @@ class RecordAudioCapture implements AudioCapture {
   String? _path;
 
   AudioRecorder get _rec => _recorder ??= AudioRecorder();
+
+  @override
+  Future<bool> ensurePermission() => _rec.hasPermission();
+
+  @override
+  Future<double?> level() async {
+    try {
+      final amplitude = await _rec.getAmplitude();
+      return amplitude.current;
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<bool> start() async {

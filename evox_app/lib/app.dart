@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/app_config.dart';
+import 'core/navigation.dart';
 import 'features/account/presentation/home_page.dart';
 import 'features/auth/presentation/auth_controller.dart';
 import 'features/auth/presentation/login_page.dart';
@@ -24,6 +25,7 @@ class EvoxApp extends ConsumerWidget {
     }
 
     return MaterialApp(
+      navigatorKey: rootNavigatorKey,
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
