@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/agent/agent_actions.dart';
 import '../../../core/agent/agent_runner.dart';
+import '../../../core/agent/contact_lookup.dart';
 import '../../../core/agent/contact_match.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/providers.dart';
@@ -61,19 +64,23 @@ class ChatController extends Notifier<ChatState> {
           .read(chatRepositoryProvider)
           .send(message, conversationId: conversationId);
       final parsed = AgentActions.parse(reply.reply);
+      // For call actions the AI's words are dropped: the message comes from the
+      // real contact search below, so "calling..." can never be shown for nobody.
+      final hasCall = parsed.actions.any((a) => AgentActions.isCallTool(a.tool));
       state = ChatState(
         messages: [
           ...state.messages,
-          ChatMessage(
-            role: 'assistant',
-            content: parsed.text.isEmpty ? 'ঠিক আছে।' : parsed.text,
-          ),
+          if (!hasCall)
+            ChatMessage(
+              role: 'assistant',
+              content: parsed.text.isEmpty ? 'ঠিক আছে।' : parsed.text,
+            ),
         ],
         conversationId: reply.conversationId,
         usage: reply.usage,
       );
       if (parsed.actions.isNotEmpty) {
-        await _runActions(parsed.actions);
+        await _runActions(parsed.actions, conversationId: reply.conversationId);
       }
       return true;
     } on AppException catch (e) {
@@ -92,22 +99,48 @@ class ChatController extends Notifier<ChatState> {
 
   /// Carries out what the AI asked for. A call never starts here: it becomes
   /// [ChatState.pendingCall] and waits for the user.
-  Future<void> _runActions(List<AgentAction> actions) async {
+  Future<void> _runActions(
+    List<AgentAction> actions, {
+    required int conversationId,
+  }) async {
     final runner = ref.read(agentRunnerProvider);
     String? notice;
+    String? callMessage;
+    ContactLookup? lookup;
     PendingCall? pending;
     for (final action in actions) {
       final outcome = await runner.perform(action);
-      notice ??= outcome.note;
+      if (AgentActions.isCallTool(action.tool)) {
+        callMessage ??= outcome.message ??
+            outcome.note ??
+            'কাকে কল করব সেটা বুঝতে পারিনি। নামটা আবার বলবেন?';
+        lookup ??= outcome.lookup;
+      } else {
+        notice ??= outcome.note;
+      }
       pending ??= outcome.pending;
     }
     state = ChatState(
-      messages: state.messages,
+      messages: [
+        ...state.messages,
+        if (callMessage != null)
+          ChatMessage(role: 'assistant', content: callMessage),
+      ],
       conversationId: state.conversationId,
       usage: state.usage,
       pendingCall: pending,
       notice: notice,
     );
+    if (lookup != null) unawaited(_reportLookup(conversationId, lookup));
+  }
+
+  /// Best effort: the server keeps the truth in the chat history. Never breaks the chat.
+  Future<void> _reportLookup(int conversationId, ContactLookup lookup) async {
+    try {
+      await ref
+          .read(toolsRepositoryProvider)
+          .reportContactResult(conversationId: conversationId, lookup: lookup);
+    } catch (_) {}
   }
 
   /// The user said "yes" to one number.
@@ -176,6 +209,7 @@ class ChatController extends Notifier<ChatState> {
               content: AgentActions.strip(m.content),
             ),
           )
+          .where((m) => m.content.isNotEmpty)
           .toList();
       state = ChatState(
         messages: messages,

@@ -30,6 +30,10 @@ class AgentActions {
     return ParsedReply(text, actions);
   }
 
+  /// Tools that start a call flow. The app writes the message for these itself,
+  /// after it has really searched the contacts.
+  static bool isCallTool(String tool) => tool == 'call_contact' || tool == 'call';
+
   /// The reply without the action tags (what the user should read).
   static String strip(String raw) => parse(raw).text;
 

@@ -6,7 +6,9 @@ linter:
     prefer_const_literals_to_create_immutables: false
 
 analyzer:
+  exclude:
+    # Not wired into the app yet (talks to endpoints the server does not have).
+    - lib/features/admin/admin_management_panel.dart
   errors:
     deprecated_member_use: ignore
     deprecated_member_use_from_same_package: ignore
-    

@@ -277,3 +277,43 @@ List<CallOption> matchContacts(
   }
   return options;
 }
+
+/// True for text like "+880 1711-111111": no letters and at least 5 digits.
+bool looksLikeNumber(String text) {
+  final t = text.trim();
+  if (t.isEmpty) return false;
+  if (RegExp(r'[A-Za-z\u0980-\u09FF]').hasMatch(t)) return false;
+  return RegExp(r'[0-9]').allMatches(t).length >= 5;
+}
+
+String _tail10(String raw) {
+  final d = raw.replaceAll(RegExp(r'[^0-9]'), '');
+  return d.length > 10 ? d.substring(d.length - 10) : d;
+}
+
+/// Finds contacts by phone number. "01711-111111" and "+8801711111111" are the same
+/// number (the last 10 digits are compared). A short number (5-9 digits) matches
+/// numbers that end with it.
+List<CallOption> findContactsByNumber(
+  List<ContactEntry> all,
+  String number, {
+  int max = 5,
+}) {
+  final wanted = _tail10(number);
+  if (wanted.length < 5) return const [];
+  final options = <CallOption>[];
+  final seen = <String>{};
+  for (final contact in all) {
+    for (final raw in contact.numbers) {
+      final n = cleanNumber(raw);
+      if (n.isEmpty) continue;
+      final tail = _tail10(n);
+      final match = wanted.length >= 10 ? tail == wanted : tail.endsWith(wanted);
+      if (match && seen.add(n)) {
+        options.add(CallOption(contact.name, n));
+        if (options.length >= max) return options;
+      }
+    }
+  }
+  return options;
+}

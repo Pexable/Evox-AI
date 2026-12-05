@@ -1,5 +1,6 @@
 import '../error/app_exception.dart';
 import 'agent_actions.dart';
+import 'contact_lookup.dart';
 import 'contact_match.dart';
 import 'device_services.dart';
 import 'tools_repository.dart';
@@ -14,11 +15,17 @@ class PendingCall {
 
 /// What happened when an action was carried out.
 class ActionOutcome {
-  const ActionOutcome({this.note, this.pending});
+  const ActionOutcome({this.note, this.pending, this.lookup, this.message});
 
   /// A short message for the user (what went wrong, or what was opened).
   final String? note;
   final PendingCall? pending;
+
+  /// For contact searches: how the search ended.
+  final ContactLookup? lookup;
+
+  /// For call actions: the chat message (fixed text, written after the real search).
+  final String? message;
 }
 
 /// Carries out the actions the AI asked for.
@@ -82,23 +89,58 @@ class AgentRunner {
 
   Future<ActionOutcome> _callContact(String query) async {
     if (query.isEmpty) return const ActionOutcome();
+    final shown = query.split(RegExp(r'[/|,]')).first.trim();
+    final byNumber = looksLikeNumber(query);
     final List<ContactEntry> all;
     try {
       all = await contacts.all();
     } on ContactsPermissionDenied {
-      return const ActionOutcome(
+      final lookup = ContactLookup(
+        ContactStatus.permissionDenied,
+        shown,
+        byNumber: byNumber,
+      );
+      return ActionOutcome(
         note:
             'কন্টাক্ট দেখার অনুমতি দরকার। ফোনের Settings → Apps → EVOX AI → Permissions → Contacts চালু করুন।',
+        lookup: lookup,
+        message: lookup.message,
       );
     } catch (_) {
-      return const ActionOutcome(note: 'কন্টাক্ট পড়া যায়নি।');
+      final lookup =
+          ContactLookup(ContactStatus.error, shown, byNumber: byNumber);
+      return ActionOutcome(
+        note: 'কন্টাক্ট পড়া যায়নি।',
+        lookup: lookup,
+        message: lookup.message,
+      );
     }
-    final options = matchContacts(all, query);
+    final options =
+        byNumber ? findContactsByNumber(all, query) : matchContacts(all, query);
     if (options.isEmpty) {
-      final shown = query.split(RegExp(r'[/|,]')).first.trim();
-      return ActionOutcome(note: '"$shown" নামে কোনো কন্টাক্ট পাইনি।');
+      final lookup =
+          ContactLookup(ContactStatus.notFound, shown, byNumber: byNumber);
+      return ActionOutcome(
+        note: '"$shown" ${byNumber ? 'নম্বরে' : 'নামে'} কোনো কন্টাক্ট পাইনি।',
+        lookup: lookup,
+        message: lookup.message,
+      );
     }
-    return ActionOutcome(pending: PendingCall(query, options));
+    final names = <String>[];
+    for (final o in options) {
+      if (!names.contains(o.name)) names.add(o.name);
+    }
+    final lookup = ContactLookup(
+      names.length == 1 ? ContactStatus.foundOne : ContactStatus.foundMultiple,
+      shown,
+      names: names,
+      byNumber: byNumber,
+    );
+    return ActionOutcome(
+      pending: PendingCall(query, options),
+      lookup: lookup,
+      message: lookup.message,
+    );
   }
 
   ActionOutcome _callNumber(String raw) {
@@ -108,6 +150,7 @@ class AgentRunner {
     }
     return ActionOutcome(
       pending: PendingCall(number, [CallOption(number, number)]),
+      message: 'নিচে নিশ্চিত করলে এই নম্বরে কল হবে।',
     );
   }
 }

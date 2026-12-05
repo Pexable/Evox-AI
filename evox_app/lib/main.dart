@@ -4,24 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/config/app_config.dart';
 import 'core/providers.dart';
+import 'core/storage/token_storage.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const EvoxAiApp());
-}
-
-/// Root provider scope. Keeping this wrapper separate also makes the app easy
-/// to embed in tests with repository overrides.
-class EvoxAiApp extends StatelessWidget {
-  const EvoxAiApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ProviderScope(
+  final saved = await TokenStorage().serverUrl;
+  runApp(
+    ProviderScope(
       overrides: [
-        initialServerUrlProvider.overrideWithValue(AppConfig.defaultServerUrl),
+        initialServerUrlProvider
+            .overrideWithValue(saved ?? AppConfig.defaultServerUrl),
       ],
       child: const EvoxApp(),
-    );
-  }
+    ),
+  );
 }

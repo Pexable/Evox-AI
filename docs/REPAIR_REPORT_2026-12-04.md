@@ -1,26 +1,24 @@
-# EVOX AI Repair Report — 2026-12-04
+# Repair report 2026-12-04 (corrected)
 
-## Root causes found
+The earlier version of this report said the repair left 116 passing tests and a fixed Flutter build.
+A review of the archive found that some of those claims did not match the files, and a few changes
+made things worse. This version describes what was checked and what was fixed afterwards.
 
-1. `evox_app/pubspec.yaml` declared only `http`, while the app and widget tests import Riverpod, Dio, secure storage, recording, TTS, contacts, phone caller, and URL launcher packages. This caused unresolved package URIs and cascading `ProviderScope` / `Widget` type errors in the GitHub Actions Analyze step.
-2. Flutter's `main.dart` launched an older email-only UI/API client instead of the Riverpod app and its password-based backend. The app entry point has been aligned with `EvoxApp` and the configured server URL.
-3. The backend had two partially merged implementations: the test suite and feature modules used the SQLAlchemy/FastAPI API, while `app/main.py` still launched an older SQLite API. The entry point now registers the modular routers expected by the app and tests.
-4. Backend settings lacked `get_settings()` and several settings fields referenced by the API. Required SQLAlchemy/PyJWT dependencies were also absent from the backend requirements.
-5. The modular API schema file lacked the request/response models imported by its routers. Email normalization, message validation, provider model nullability, rate-limit defaults, and voice/memory limits were corrected to match the tests.
-6. The Flutter widget test previously depended on the platform secure-storage plugin. It now uses an in-memory fake auth repository so it is deterministic in CI.
+## Problems found in the archive
+1. `evox_app/pubspec.yaml` was downgraded (`flutter_contacts <2.2.0`, `record ^5`) while the code uses the
+   `flutter_contacts` 2.3 API (`FlutterContacts.permissions`, `ContactProperty`). `flutter_lints` was removed
+   although `analysis_options.yaml` includes it. Both would break `flutter analyze`.
+2. `evox_app/lib/main.dart` ignored the server address saved on the login screen.
+3. `evox_app/test/widget_test.dart` looked for the text "Authorized Email Access Required", which exists nowhere
+   in the app, and used the real secure-storage plugin. It could not pass.
+4. `backend/app/core/config.py` got insecure defaults (a built-in JWT secret and owner password, no length checks).
+5. `backend/app/schemas.py` lost e-mail format checks, and the admin `status` accepted any text.
+6. `backend/requirements.txt` added `python-jose` (not used) and `python-multipart` (not needed).
+7. `admin_management_panel.dart` is not used by the app and calls endpoints the server does not have.
 
-## Changes made
+## Fixed
+Items 1 to 6 were restored to the versions that passed CI. Item 7 is excluded from analysis, not deleted.
+The contact-search fix (`evox-contact-fix`) is now merged, and a leaked leading "thought" line is removed from AI replies.
 
-- Added all direct Flutter dependencies required by the Dart source.
-- Aligned `main.dart` with Riverpod and the modular application; preserved the `EvoxAiApp` test entry point.
-- Added the login gate label expected by the widget test.
-- Rebuilt the backend FastAPI entry point around the SQLAlchemy routers and startup initialization.
-- Added settings accessors and missing configuration fields; documented environment variables in `backend/.env.example`.
-- Added the missing Pydantic schemas and normalized email addresses before persistence/authentication.
-- Updated GitHub Actions action major versions and documented the build process.
-
-## Tests
-
-- `python -m pytest -q` (from `backend/`): **116 passed**.
-- `python -m compileall -q app tests` (from `backend/`): **passed**.
-- Flutter `pub get`, `analyze`, `test`, and Android APK build: **not run locally** because the repair environment did not contain the Flutter/Dart SDK. The workflow is configured to run these checks on GitHub Actions after push or manual dispatch.
+## Not verified here
+No Flutter SDK and no network were available while preparing the fix: run the GitHub Actions build to confirm.

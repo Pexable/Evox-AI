@@ -16,7 +16,7 @@ tag from the text and carries out the action. Only the fixed tools below exist; 
 - A call never starts by itself. A card shows the name and number; only your tap dials.
 - The AI never invents numbers: contact numbers come from your phone book.
 - If the Phone permission is refused, the dialer opens with the number filled in.
-- Contacts are read on the phone only when you ask for a call. They are not sent to the server.
+- Contacts are read on the phone only when you ask for a call. The contact list is not sent to the server. Only the NAMES of the matched contacts (at most 5, never phone numbers) are reported to `POST /tools/contact-result`, so the chat history holds the truth. See docs/CONTACT_TOOL.md.
 
 ## Permissions (added by `evox_app/tool/patch_android.sh`)
 

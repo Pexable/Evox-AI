@@ -1,5 +1,6 @@
 import 'package:evox_app/core/agent/agent_actions.dart';
 import 'package:evox_app/core/agent/agent_runner.dart';
+import 'package:evox_app/core/agent/contact_lookup.dart';
 import 'package:evox_app/core/agent/contact_match.dart';
 import 'package:evox_app/core/agent/device_services.dart';
 import 'package:evox_app/core/agent/tools_repository.dart';
@@ -50,6 +51,15 @@ class _FakeTools implements ToolsRepository {
 
   final AppException? error;
   final queries = <String>[];
+  final reports = <ContactLookup>[];
+
+  @override
+  Future<void> reportContactResult({
+    required int conversationId,
+    required ContactLookup lookup,
+  }) async {
+    reports.add(lookup);
+  }
 
   @override
   Future<VideoResult> youtubeVideo(String query) async {
@@ -182,6 +192,17 @@ void main() {
         expect(top('নাইম'), 'Naim');
       });
 
+      test('different people are not mixed up', () {
+        expect(matchContacts(maria, 'Zoya'), isEmpty);
+      });
+
+      test('sameName ignores ভাই/আপু', () {
+        expect(sameName('মারিয়া', 'মারিয়া আপু'), isTrue);
+        expect(sameName('Maria', 'মারিয়া'), isFalse);
+      });
+    });
+
+    group('partial match and number search', () {
       test('the exact word inside a longer name beats a lookalike', () {
         const book = [
           ContactEntry('Rabbi Vai', ['01752179999']),
@@ -196,13 +217,17 @@ void main() {
         expect(matchContacts(book, 'Rabbi').first.name, 'Rabbi Vai');
       });
 
-      test('different people are not mixed up', () {
-        expect(matchContacts(maria, 'Zoya'), isEmpty);
+      test('looksLikeNumber', () {
+        expect(looksLikeNumber('+880 1711-111111'), isTrue);
+        expect(looksLikeNumber('Rabin'), isFalse);
+        expect(looksLikeNumber('2sig'), isFalse);
       });
 
-      test('sameName ignores ভাই/আপু', () {
-        expect(sameName('মারিয়া', 'মারিয়া আপু'), isTrue);
-        expect(sameName('Maria', 'মারিয়া'), isFalse);
+      test('+880 and 01 forms are the same number', () {
+        final r = findContactsByNumber(_book, '+880 1711-111111');
+        expect(r.map((o) => o.name).toSet(), {'Rabin'});
+        expect(findContactsByNumber(_book, '01999999999'), isEmpty);
+        expect(findContactsByNumber(_book, '12'), isEmpty);
       });
     });
 
@@ -258,6 +283,30 @@ void main() {
       expect(out.note, contains('Zoya'));
     });
 
+    test('every call_contact outcome has an honest message', () async {
+      final none = await _runner()
+          .perform(const AgentAction('call_contact', 'Zoya / জোয়া'));
+      expect(none.lookup!.status, ContactStatus.notFound);
+      expect(none.message, contains('পাওয়া যায়নি'));
+      expect(none.message, contains('কোনো কল শুরু করা হয়নি'));
+      expect(none.message, isNot(contains('প্রস্তুতি')));
+
+      final byDigits = await _runner()
+          .perform(const AgentAction('call_contact', '01999999999'));
+      expect(byDigits.message, contains('নম্বরে'));
+
+      final byNum = await _runner()
+          .perform(const AgentAction('call_contact', '+8801711111111'));
+      expect(byNum.pending, isNotNull);
+      expect(byNum.lookup!.names, ['Rabin']);
+      expect(byNum.lookup!.byNumber, isTrue);
+
+      final denied = await _runner(contacts: _FakeContacts(denied: true))
+          .perform(const AgentAction('call_contact', 'Rabin'));
+      expect(denied.lookup!.status, ContactStatus.permissionDenied);
+      expect(denied.message, contains('অনুমতি'));
+    });
+
     test('call_contact without permission explains', () async {
       final out = await _runner(contacts: _FakeContacts(denied: true))
           .perform(const AgentAction('call_contact', 'Rabin'));
@@ -281,16 +330,21 @@ void main() {
   });
 
   group('call confirmation in the chat', () {
-    Widget app(_FakeCaller caller) => ProviderScope(
+    Widget app(
+      _FakeCaller caller, {
+      String reply = 'কল প্রস্তুত করছি। [[action:call_contact|Rabin / রবিন]]',
+      _FakeTools? tools,
+    }) =>
+        ProviderScope(
           overrides: [
             initialServerUrlProvider.overrideWithValue('http://localhost:8000'),
             authRepositoryProvider.overrideWithValue(_SignedIn()),
             chatRepositoryProvider.overrideWithValue(
-              _FakeChat('কল প্রস্তুত করছি। [[action:call_contact|Rabin / রবিন]]'),
+              _FakeChat(reply),
             ),
             urlOpenerProvider.overrideWithValue(_FakeOpener()),
             contactsServiceProvider.overrideWithValue(_FakeContacts()),
-            toolsRepositoryProvider.overrideWithValue(_FakeTools()),
+            toolsRepositoryProvider.overrideWithValue(tools ?? _FakeTools()),
             phoneCallerProvider.overrideWithValue(caller),
           ],
           child: const MaterialApp(home: ChatPage()),
@@ -325,6 +379,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(caller.called, isEmpty);
       expect(find.text('কল বাতিল করেছি।'), findsOneWidget);
+    });
+
+    testWidgets('unknown name: no "calling" text, an honest message instead',
+        (tester) async {
+      final caller = _FakeCaller();
+      final tools = _FakeTools();
+      await tester.pumpWidget(
+        app(
+          caller,
+          reply: 'Zoya কে কল করার প্রস্তুতি নিচ্ছি। [[action:call_contact|Zoya]]',
+          tools: tools,
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'Zoya ke call dao');
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('প্রস্তুতি'), findsNothing);
+      expect(find.textContaining('কন্টাক্ট লিস্টে কাউকে পাওয়া যায়নি'),
+          findsOneWidget);
+      expect(find.text('না, বাতিল'), findsNothing);
+      expect(caller.called, isEmpty);
+      expect(tools.reports.single.status, ContactStatus.notFound);
+    });
+
+    testWidgets('found: the message comes from the search, not from the AI',
+        (tester) async {
+      await tester.pumpWidget(app(_FakeCaller()));
+      await tester.enterText(find.byType(TextField), 'call Rabin');
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('কল প্রস্তুত করছি'), findsNothing);
+      expect(find.textContaining('পেয়েছি'), findsOneWidget);
     });
   });
 }

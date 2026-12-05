@@ -6,40 +6,12 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import api_error
 from app.db.models import Conversation, Message, User
-from app.services import memory_service, quota_service
+from app.services import contact_tool, memory_service, prompts, quota_service, reply_cleanup
 from app.services.llm.base import ChatTurn, LLMError
 from app.services.llm.router import LLMRouter
 
-DEFAULT_SYSTEM_PROMPT = (
-    "You are EVOX AI, a helpful, clear, and practical assistant. "
-    "Answer concisely and accurately in the user's language."
-)
-
-# Phone actions. The app reads the tag at the end of the reply and runs it.
-PHONE_TOOLS_PROMPT = (
-    "You can also act on the user's phone. When the user clearly asks for one "
-    "of these actions, write a short reply in the user's language and put "
-    "exactly one action tag at the very end of the reply, in this format: "
-    "[[action:TOOL|ARGUMENT]]. Available tools: "
-    "play_song (ARGUMENT = song or video name, with the artist if known; the app finds it "
-    "on YouTube and starts playing it. Use this when the user wants to hear or watch something), "
-    "youtube_search (ARGUMENT = search words; only opens the YouTube search page), "
-    "call_contact (ARGUMENT = the person's name as the user said it, plus the same name in the "
-    "other script, separated by ' / ', for example 'Rabin / রবিন'. Give only the name itself: "
-    "leave out words like ভাই, আপু, bhai, apu, sir. The app matches similar spellings in the "
-    "user's contacts and asks the user to confirm before dialing. Only if a saved note "
-    "says exactly what the spoken name means, use the contact name from that note; otherwise "
-    "always use the name the user said), "
-    "call (ARGUMENT = a phone number the user gave you; the app asks to confirm), "
-    "web_search (ARGUMENT = search words), "
-    "maps (ARGUMENT = place name or address), "
-    "open_url (ARGUMENT = a full https link). "
-    "Never invent phone numbers. Never use a tag unless the user asked for that action. "
-    "For calls say you are preparing the call (the user still confirms); never say the call "
-    "was already made. You cannot read the photo gallery, messages or other apps yet: if "
-    "asked, say honestly that this ability is not added yet. "
-    "Never mention the tag format to the user."
-)
+DEFAULT_SYSTEM_PROMPT = prompts.ROLE_PROMPT
+PHONE_TOOLS_PROMPT = prompts.PHONE_TOOLS_PROMPT
 
 
 def get_conversation(db: Session, user: User, conversation_id: int) -> Conversation:
@@ -110,7 +82,10 @@ def send_message(
         db.flush()
 
     db.add(Message(conversation_id=conv.id, role="user", content=cleaned))
-    reply = Message(conversation_id=conv.id, role="assistant", content=result.text)
+    # Never let the AI claim a call it cannot make (see contact_tool.sanitize_reply).
+    clean_text = reply_cleanup.strip_leaked_labels(result.text)
+    reply_text = contact_tool.sanitize_reply(clean_text) or clean_text
+    reply = Message(conversation_id=conv.id, role="assistant", content=reply_text)
     db.add(reply)
     conv.updated_at = datetime.now(timezone.utc)
     db.flush()
@@ -135,3 +110,17 @@ def send_message(
     db.refresh(conv)
     db.refresh(reply)
     return conv, reply, usage
+
+
+def record_contact_result(db: Session, user: User, conversation_id: int, response: dict) -> None:
+    """Saves the real result of a contact search in the chat history.
+
+    The next AI turn then sees the truth ("not found, no call started") instead of its own
+    earlier words, so it cannot keep pretending.
+    """
+    conv = get_conversation(db, user, conversation_id)
+    db.add(
+        Message(conversation_id=conv.id, role="assistant", content=str(response["user_message_bn"]))
+    )
+    conv.updated_at = datetime.now(timezone.utc)
+    db.commit()
