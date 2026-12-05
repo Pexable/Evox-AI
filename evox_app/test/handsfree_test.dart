@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:evox_app/core/providers.dart';
 import 'package:evox_app/core/voice/audio_capture.dart';
+import 'package:evox_app/core/voice/speaker.dart';
 import 'package:evox_app/core/wake/handsfree_service.dart';
 import 'package:evox_app/core/wake/wake_engine.dart';
 import 'package:evox_app/features/handsfree/presentation/handsfree_controller.dart';
@@ -74,12 +75,24 @@ class _Capture implements AudioCapture {
   Future<void> dispose() async {}
 }
 
+class _Speaker implements Speaker {
+  @override
+  set onDone(void Function()? callback) {}
+
+  @override
+  Future<String?> speak(String text) async => null;
+
+  @override
+  Future<void> stop() async {}
+}
+
 class _Voice implements VoiceRepository {
   @override
   Future<String> transcribe(Uint8List wav) async => 'hello';
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late _Engine engine;
   late _Service service;
   late _Capture capture;
@@ -93,6 +106,7 @@ void main() {
       handsFreeServiceProvider.overrideWithValue(service),
       audioCaptureProvider.overrideWithValue(capture),
       voiceRepositoryProvider.overrideWithValue(_Voice()),
+      speakerProvider.overrideWithValue(_Speaker()),
     ]);
     addTearDown(c.dispose);
     return c;
