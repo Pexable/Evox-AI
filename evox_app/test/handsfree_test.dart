@@ -5,6 +5,8 @@ import 'package:evox_app/core/voice/audio_capture.dart';
 import 'package:evox_app/core/voice/speaker.dart';
 import 'package:evox_app/core/wake/handsfree_service.dart';
 import 'package:evox_app/core/wake/wake_engine.dart';
+import 'package:evox_app/features/auth/domain/app_user.dart';
+import 'package:evox_app/features/auth/domain/auth_repository.dart';
 import 'package:evox_app/features/handsfree/presentation/handsfree_controller.dart';
 import 'package:evox_app/features/voice/domain/voice_repository.dart';
 import 'package:evox_app/features/voice/presentation/voice_controller.dart';
@@ -86,6 +88,20 @@ class _Speaker implements Speaker {
   Future<void> stop() async {}
 }
 
+class _SignedOut implements AuthRepository {
+  @override
+  Future<AppUser?> restoreSession() async => null;
+
+  @override
+  Future<AppUser> login(String email, String password) => throw UnimplementedError();
+
+  @override
+  Future<AppUser> register(String email, String password) => throw UnimplementedError();
+
+  @override
+  Future<void> logout() async {}
+}
+
 class _Voice implements VoiceRepository {
   @override
   Future<String> transcribe(Uint8List wav) async => 'hello';
@@ -102,11 +118,14 @@ void main() {
     service = _Service();
     capture = _Capture();
     final c = ProviderContainer(overrides: [
+      initialServerUrlProvider.overrideWithValue('http://localhost:8000'),
       wakeEngineFactoryProvider.overrideWithValue(() => engine),
       handsFreeServiceProvider.overrideWithValue(service),
       audioCaptureProvider.overrideWithValue(capture),
       voiceRepositoryProvider.overrideWithValue(_Voice()),
       speakerProvider.overrideWithValue(_Speaker()),
+      handsFreeAckProvider.overrideWithValue(false),
+      authRepositoryProvider.overrideWithValue(_SignedOut()),
     ]);
     addTearDown(c.dispose);
     return c;
@@ -118,6 +137,20 @@ void main() {
     expect(heardWakeWord('ইভক্স'), isTrue);
     expect(heardWakeWord('hello there'), isFalse);
     expect(heardWakeWord(''), isFalse);
+  });
+
+  test('stop phrases end a conversation', () {
+    expect(isStopPhrase('ধন্যবাদ'), isTrue);
+    expect(isStopPhrase('ok thanks'), isTrue);
+    expect(isStopPhrase('রবিনকে কল দাও'), isFalse);
+  });
+
+  test('the wake word is removed from the start of a command', () {
+    expect(stripWakeWord('Evox, call Rabin'), 'call Rabin');
+    expect(stripWakeWord('hey evox play a song'), 'play a song');
+    expect(stripWakeWord('ইভক্স রবিনকে কল দাও'), 'রবিনকে কল দাও');
+    expect(stripWakeWord('call evox now'), 'call evox now');
+    expect(stripWakeWord('Evox'), '');
   });
 
   test('a service problem keeps hands-free off and shows the error', () async {
