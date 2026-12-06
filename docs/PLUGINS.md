@@ -97,3 +97,18 @@ Tools tab: the switch turns a tool on/off (an upgrade keeps your choice); tap a 
 `backend/app/services/tool_manifest.py` (format), `net_guard.py` (safe calls), `tool_registry.py` (install,
 versions, run), `backend/app/api/v1/admin_tools.py` (owner API), `GET /api/v1/tools/registry` (phone),
 `backend/tool_packs/` (auto-install folder), `evox_app/lib/features/admin/presentation/tools_tab.dart`.
+
+## Personal tools (any user)
+
+Every signed-in user can add tools for **their own account** (app: Home -> "আমার টুল" -> add).
+Same JSON format (`evox-tool/1`), stored in the `user_tools` table, API under `/api/v1/my-tools`
+(list, `validate`, install/replace, PATCH on/off, DELETE). Nobody else sees or uses them.
+
+Stricter than owner tools:
+- `http` tools: no `secret_env` (users can never reach server keys), GET only, the address is checked
+  at install and again at every call, and the private network is always blocked (even if
+  `TOOLS_ALLOW_PRIVATE_NETWORK=true`).
+- A personal tool cannot reuse the name of an owner tool or a built-in name.
+- Limit per user: `TOOLS_PER_USER_MAX` (default 10, `0` switches the feature off).
+- Installing the same name with a new content replaces it (no version history).
+- Every add/replace/switch/delete is written to the audit log (`mytool.*`).

@@ -209,14 +209,25 @@ class _ToolDetails extends StatelessWidget {
 
 /// Asks for the tool file text. "Check" tests it on the server without installing.
 class InstallToolDialog extends ConsumerStatefulWidget {
-  const InstallToolDialog({super.key});
+  const InstallToolDialog({
+    super.key,
+    this.title = 'Install a tool',
+    this.initialText = '',
+    this.check,
+  });
+
+  final String title;
+  final String initialText;
+
+  /// How to check the file with the server. Default: the owner's (admin) check.
+  final Future<void> Function(Map<String, dynamic> manifest)? check;
 
   @override
   ConsumerState<InstallToolDialog> createState() => _InstallToolDialogState();
 }
 
 class _InstallToolDialogState extends ConsumerState<InstallToolDialog> {
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.initialText);
   String? _error;
   String? _info;
   bool _busy = false;
@@ -250,7 +261,12 @@ class _InstallToolDialogState extends ConsumerState<InstallToolDialog> {
       _info = null;
     });
     try {
-      await ref.read(adminRepositoryProvider).checkTool(manifest);
+      final check = widget.check;
+      if (check != null) {
+        await check(manifest);
+      } else {
+        await ref.read(adminRepositoryProvider).checkTool(manifest);
+      }
       if (!mounted) return;
       setState(() => _info = 'The file is valid. You can install it.');
     } catch (e) {
@@ -269,7 +285,7 @@ class _InstallToolDialogState extends ConsumerState<InstallToolDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Install a tool'),
+      title: Text(widget.title),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

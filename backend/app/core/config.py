@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     tools_packs_dir: str = "tool_packs"  # *.evoxtool.json files here are installed at startup
     tools_max_installed: int = Field(default=50, ge=1)
     tools_in_prompt_max: int = Field(default=15, ge=1)
+    tools_per_user_max: int = Field(default=10, ge=0)  # personal tools each user may add (0 = off)
     # False = server-side tools may only call PUBLIC https addresses. Turn on only for your own
     # robot/devices on a trusted home network (UNIT-X).
     tools_allow_private_network: bool = False

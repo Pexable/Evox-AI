@@ -1,0 +1,26 @@
+{
+  "schema": "evox-tool/1",
+  "name": "dictionary_en",
+  "version": "1.0.0",
+  "title": "ইংরেজি অভিধান",
+  "description": "Looks up an English word and returns its definitions. Use when the user asks the meaning of an English word. Then explain it in simple Bangla with one short example. For a Bangla word do not use this tool; explain it yourself.",
+  "audience": "all",
+  "kind": "http",
+  "input": {
+    "name": "word",
+    "description": "one English word, e.g. serendipity",
+    "max_length": 40
+  },
+  "http": {
+    "method": "GET",
+    "url": "https://api.datamuse.com/words",
+    "query_param": "sp",
+    "static_query": {
+      "md": "d",
+      "max": "1"
+    },
+    "read_only": true,
+    "timeout_seconds": 10,
+    "max_response_chars": 1800
+  }
+}

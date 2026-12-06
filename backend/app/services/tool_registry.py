@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import api_error
-from app.db.models import ToolPackage, ToolPackageVersion, User
+from app.db.models import ToolPackage, ToolPackageVersion, User, UserTool
 from app.services import audit, net_guard
 from app.services.tool_manifest import (
     ManifestError,
@@ -236,9 +236,35 @@ def visible_tools(db: Session, user: User) -> list[tuple[ToolPackage, ToolManife
     return result
 
 
+def personal_tools(db: Session, user: User) -> list[tuple[UserTool, ToolManifest]]:
+    """The tools this user added for themselves (switched on). Never anyone else's."""
+    rows = db.scalars(
+        select(UserTool)
+        .where(UserTool.user_id == user.id, UserTool.enabled.is_(True))
+        .order_by(UserTool.name)
+    ).all()
+    result = []
+    for row in rows:
+        try:
+            result.append((row, ToolManifest.model_validate(json.loads(row.manifest_json))))
+        except Exception:
+            log.warning("Personal tool %s has an unreadable manifest and is skipped.", row.name)
+    return result
+
+
+def _all_manifests(db: Session, user: User) -> list[tuple[ToolManifest, bool]]:
+    """(manifest, is_personal). Owner-installed tools win when a name is used twice."""
+    items: list[tuple[ToolManifest, bool]] = [(m, False) for _, m in visible_tools(db, user)]
+    taken = {m.name for m, _ in items}
+    for _, m in personal_tools(db, user):
+        if m.name not in taken:
+            items.append((m, True))
+    return items
+
+
 def build_prompt_block(db: Session, user: User) -> str:
     """Extra system-prompt text that tells the AI about the installed tools."""
-    tools = visible_tools(db, user)[: get_settings().tools_in_prompt_max]
+    tools = [((None), m) for m, _ in _all_manifests(db, user)][: get_settings().tools_in_prompt_max]
     if not tools:
         return ""
     lines: list[str] = []
@@ -253,19 +279,19 @@ def build_prompt_block(db: Session, user: User) -> str:
     parts: list[str] = []
     if lines:
         parts.append(
-            "## অতিরিক্ত টুল (মালিক যোগ করেছেন)\n"
+            "## অতিরিক্ত টুল (মালিক বা ব্যবহারকারী যোগ করেছেন)\n"
             "প্রয়োজনে উত্তরের শেষে ঠিক একটি ট্যাগ লিখবে: [[action:টুল|আর্গুমেন্ট]]। "
             "ব্যবহারকারী চায়নি এমন কাজের ট্যাগ লিখবে না।\n" + "\n".join(lines)
         )
     if guidance:
-        parts.append("## অতিরিক্ত নির্দেশনা (মালিক যোগ করেছেন)\n" + "\n".join(guidance))
+        parts.append("## অতিরিক্ত নির্দেশনা (মালিক বা ব্যবহারকারী যোগ করেছেন)\n" + "\n".join(guidance))
     return "\n\n".join(parts)
 
 
 def phone_registry(db: Session, user: User) -> list[dict]:
     """What the phone needs to run `open_url` tools. Server-side tools are not listed with details."""
     items = []
-    for row, m in visible_tools(db, user):
+    for m, _personal in _all_manifests(db, user):
         item = {
             "name": m.name,
             "title": m.title,
@@ -305,13 +331,19 @@ def _clean_arg(arg: str, limit: int) -> str:
     return _CONTROL.sub(" ", arg).strip()[:limit]
 
 
-def run_http_tool(manifest: ToolManifest, arg: str, *, transport=None, resolver=None) -> ToolRun:
+def run_http_tool(
+    manifest: ToolManifest, arg: str, *, personal: bool = False, transport=None, resolver=None
+) -> ToolRun:
     spec = manifest.http
     if spec is None or manifest.input is None:
         return ToolRun(manifest.name, False, "This tool is not an http tool.")
     value = _clean_arg(arg, manifest.input.max_length)
     if not value:
         return ToolRun(manifest.name, False, "No input was given to the tool.")
+
+    if personal and (spec.secret_env or spec.method != "GET"):
+        # Defence in depth: install already refuses this; a user tool never gets server secrets.
+        return ToolRun(manifest.name, False, "This personal tool is not allowed to do that.")
 
     headers: dict[str, str] = {}
     if spec.secret_env:
@@ -337,7 +369,7 @@ def run_http_tool(manifest: ToolManifest, arg: str, *, transport=None, resolver=
             headers=headers,
             timeout=float(spec.timeout_seconds),
             max_bytes=max(20_000, spec.max_response_chars * 4),
-            allow_private=get_settings().tools_allow_private_network,
+            allow_private=False if personal else get_settings().tools_allow_private_network,
             resolver=resolver,
             transport=transport,
         )
@@ -360,17 +392,117 @@ def run_http_tool(manifest: ToolManifest, arg: str, *, transport=None, resolver=
     return ToolRun(manifest.name, True, text)
 
 
+def find_server_call_ex(
+    db: Session, user: User, reply_text: str
+) -> tuple[ToolManifest, str, bool] | None:
+    """Like `find_server_call` but also says if the tool is the user's own (personal)."""
+    wanted = {m.name: (m, p) for m, p in _all_manifests(db, user) if m.kind == "http"}
+    for match in _TAG.finditer(reply_text):
+        hit = wanted.get(match.group(1))
+        if hit is not None:
+            return hit[0], match.group(2).strip(), hit[1]
+    return None
+
+
 def find_server_call(db: Session, user: User, reply_text: str) -> tuple[ToolManifest, str] | None:
     """The first tag in the AI reply that names an installed server-side (http) tool."""
-    wanted = {m.name: m for _, m in visible_tools(db, user) if m.kind == "http"}
-    for match in _TAG.finditer(reply_text):
-        manifest = wanted.get(match.group(1))
-        if manifest is not None:
-            return manifest, match.group(2).strip()
-    return None
+    hit = find_server_call_ex(db, user, reply_text)
+    return (hit[0], hit[1]) if hit else None
 
 
 def strip_server_tags(db: Session, user: User, text: str) -> str:
     """Removes tags of server-side tools (they were already handled by the server)."""
-    names = {m.name for _, m in visible_tools(db, user) if m.kind == "http"}
+    names = {m.name for m, _ in _all_manifests(db, user) if m.kind == "http"}
     return _TAG.sub(lambda m: "" if m.group(1) in names else m.group(0), text).strip()
+
+
+# ---------------------------------------------------------------- personal tools (any user)
+def _check_personal(manifest: ToolManifest, db: Session) -> None:
+    """Extra rules for tools that normal users add. The owner's tools are trusted more."""
+    if manifest.kind == "http" and manifest.http is not None:
+        if manifest.http.secret_env:
+            raise api_error(
+                422, "personal_secret", "Personal tools cannot use server keys (secret_env)."
+            )
+        if manifest.http.method != "GET":
+            raise api_error(422, "personal_get_only", "Personal http tools may only use GET.")
+        try:
+            net_guard.check_url(manifest.http.url)
+        except net_guard.UnsafeUrl as exc:
+            raise api_error(422, "unsafe_url", f"This address is not allowed: {exc}")
+    if db.scalar(select(ToolPackage.id).where(ToolPackage.name == manifest.name)) is not None:
+        raise api_error(
+            409, "name_taken", "The owner already has a tool with this name. Choose another name."
+        )
+
+
+def personal_install(db: Session, user: User, raw: dict, *, enabled: bool = True) -> tuple[UserTool, str]:
+    """Adds or replaces one of the user's own tools. Returns (row, "created"|"replaced"|"unchanged")."""
+    limit = get_settings().tools_per_user_max
+    if limit <= 0:
+        raise api_error(403, "personal_tools_off", "Personal tools are switched off on this server.")
+    manifest = _validated(raw)
+    _check_personal(manifest, db)
+    text = json.dumps(manifest.model_dump(mode="json", by_alias=True), ensure_ascii=False)
+    new_sum = checksum(manifest)
+    row = db.scalar(
+        select(UserTool).where(UserTool.user_id == user.id, UserTool.name == manifest.name)
+    )
+    if row is None:
+        count = len(db.scalars(select(UserTool.id).where(UserTool.user_id == user.id)).all())
+        if count >= limit:
+            raise api_error(409, "too_many_tools", f"You can add up to {limit} tools. Remove one first.")
+        row = UserTool(
+            user_id=user.id,
+            name=manifest.name,
+            version=manifest.version,
+            title=manifest.title,
+            kind=manifest.kind,
+            enabled=enabled,
+            manifest_json=text,
+            checksum=new_sum,
+        )
+        db.add(row)
+        outcome = "created"
+    elif row.checksum == new_sum:
+        return row, "unchanged"
+    else:
+        row.version = manifest.version
+        row.title = manifest.title
+        row.kind = manifest.kind
+        row.manifest_json = text
+        row.checksum = new_sum
+        outcome = "replaced"
+    audit.log_event(db, user.email, f"mytool.{outcome}", target=manifest.name, detail=manifest.version)
+    db.commit()
+    db.refresh(row)
+    return row, outcome
+
+
+def _personal_get(db: Session, user: User, name: str) -> UserTool:
+    row = db.scalar(select(UserTool).where(UserTool.user_id == user.id, UserTool.name == name))
+    if row is None:
+        raise api_error(404, "tool_not_found", "You have no tool with this name.")
+    return row
+
+
+def personal_list(db: Session, user: User) -> list[UserTool]:
+    return list(
+        db.scalars(select(UserTool).where(UserTool.user_id == user.id).order_by(UserTool.name))
+    )
+
+
+def personal_set_enabled(db: Session, user: User, name: str, enabled: bool) -> UserTool:
+    row = _personal_get(db, user, name)
+    row.enabled = enabled
+    audit.log_event(db, user.email, "mytool.enable" if enabled else "mytool.disable", target=name)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def personal_delete(db: Session, user: User, name: str) -> None:
+    row = _personal_get(db, user, name)
+    db.delete(row)
+    audit.log_event(db, user.email, "mytool.delete", target=name)
+    db.commit()

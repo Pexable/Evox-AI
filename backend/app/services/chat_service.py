@@ -97,10 +97,10 @@ def send_message(
         result = llm.generate(system, turns)
         # A server-side tool (installed by the owner) was asked for: run it, then let the AI
         # answer from the real result. One tool call per message, never a loop.
-        call = tool_registry.find_server_call(db, user, result.text)
+        call = tool_registry.find_server_call_ex(db, user, result.text)
         if call is not None:
-            manifest, arg = call
-            run = tool_registry.run_http_tool(manifest, arg)
+            manifest, arg, personal = call
+            run = tool_registry.run_http_tool(manifest, arg, personal=personal)
             audit.log_event(
                 db, user.email, "tool.run", target=manifest.name, detail="ok" if run.ok else "failed"
             )
