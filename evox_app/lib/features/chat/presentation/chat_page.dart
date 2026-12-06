@@ -7,6 +7,8 @@ import '../../../core/config/app_config.dart';
 import '../../../core/error/app_exception.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../feedback/domain/feedback_repository.dart';
+import '../../operator/presentation/operator_controller.dart';
+import '../../operator/presentation/operator_page.dart';
 import '../../voice/presentation/voice_controller.dart';
 import '../domain/chat_models.dart';
 import 'chat_controller.dart';
@@ -117,6 +119,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         return 'এমন কিছু আগেই শেখানো আছে।';
     }
     return result.rating > 0 ? 'ধন্যবাদ!' : 'রেটিং রাখলাম।';
+  }
+
+  /// "Yes" opens the Operator screen and starts the task; "No" drops it.
+  void _startOperation(bool accepted) {
+    final goal = ref.read(chatControllerProvider.notifier).takeOperation(accepted: accepted);
+    if (goal == null) return;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OperatorPage()));
+    ref.read(operatorControllerProvider.notifier).start(goal);
   }
 
   String _clock(int seconds) {
@@ -252,6 +262,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 chat.error!,
                 style: TextStyle(color: theme.colorScheme.onErrorContainer),
               ),
+            ),
+          if (chat.pendingOperation != null)
+            _OperationConfirm(
+              goal: chat.pendingOperation!,
+              onYes: () => _startOperation(true),
+              onNo: () => _startOperation(false),
             ),
           if (chat.pendingCall != null)
             _CallConfirm(
@@ -404,6 +420,52 @@ class _CallConfirm extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(onPressed: onCancel, child: const Text('না, বাতিল')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OperationConfirm extends StatelessWidget {
+  const _OperationConfirm({required this.goal, required this.onYes, required this.onNo});
+
+  final String goal;
+  final VoidCallback onYes;
+  final VoidCallback onNo;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const Key('operation-confirm'),
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'EVOX Operator দিয়ে ফোনে এই কাজ করব?',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            Text(goal),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                FilledButton(
+                  key: const Key('operation-yes'),
+                  onPressed: onYes,
+                  child: const Text('হ্যাঁ, শুরু করুন'),
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton(
+                  key: const Key('operation-no'),
+                  onPressed: onNo,
+                  child: const Text('না'),
+                ),
+              ],
             ),
           ],
         ),

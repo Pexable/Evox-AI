@@ -470,4 +470,15 @@ void main() {
       expect(find.textContaining('পেয়েছি'), findsOneWidget);
     });
   });
+
+  test('operate becomes a waiting task and opens nothing by itself', () async {
+    final opener = _FakeOpener();
+    final outcome = await _runner(opener: opener)
+        .perform(const AgentAction('operate', ' Chrome খুলে wikipedia.org এ যাও '));
+    expect(outcome.operateGoal, 'Chrome খুলে wikipedia.org এ যাও');
+    expect(opener.opened, isEmpty);
+
+    final empty = await _runner().perform(const AgentAction('operate', '  '));
+    expect(empty.operateGoal, isNull);
+  });
 }

@@ -15,7 +15,13 @@ class PendingCall {
 
 /// What happened when an action was carried out.
 class ActionOutcome {
-  const ActionOutcome({this.note, this.pending, this.lookup, this.message});
+  const ActionOutcome({
+    this.note,
+    this.pending,
+    this.lookup,
+    this.message,
+    this.operateGoal,
+  });
 
   /// A short message for the user (what went wrong, or what was opened).
   final String? note;
@@ -26,6 +32,9 @@ class ActionOutcome {
 
   /// For call actions: the chat message (fixed text, written after the real search).
   final String? message;
+
+  /// A task for EVOX Operator. It never starts by itself: the user must confirm first.
+  final String? operateGoal;
 }
 
 /// Carries out the actions the AI asked for.
@@ -52,6 +61,10 @@ class AgentRunner {
         return _callContact(action.arg);
       case 'call':
         return _callNumber(action.arg);
+      case 'operate':
+        return action.arg.trim().isEmpty
+            ? const ActionOutcome(note: 'কী করতে হবে বোঝা যায়নি।')
+            : ActionOutcome(operateGoal: action.arg.trim());
       default:
         final uri = AgentActions.toUri(action) ?? await _customUri(action);
         if (uri == null) {

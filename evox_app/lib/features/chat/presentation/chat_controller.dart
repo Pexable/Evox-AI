@@ -22,6 +22,7 @@ class ChatState {
     this.usage,
     this.pendingCall,
     this.notice,
+    this.pendingOperation,
   });
 
   final List<ChatMessage> messages;
@@ -35,6 +36,9 @@ class ChatState {
 
   /// A short message about the last phone action (shown once).
   final String? notice;
+
+  /// A task for EVOX Operator that waits for the user's "yes".
+  final String? pendingOperation;
 }
 
 class ChatController extends Notifier<ChatState> {
@@ -110,6 +114,7 @@ class ChatController extends Notifier<ChatState> {
     String? callMessage;
     ContactLookup? lookup;
     PendingCall? pending;
+    String? operation;
     for (final action in actions) {
       final outcome = await runner.perform(action);
       if (AgentActions.isCallTool(action.tool)) {
@@ -121,6 +126,7 @@ class ChatController extends Notifier<ChatState> {
         notice ??= outcome.note;
       }
       pending ??= outcome.pending;
+      operation ??= outcome.operateGoal;
     }
     state = ChatState(
       messages: [
@@ -132,6 +138,7 @@ class ChatController extends Notifier<ChatState> {
       usage: state.usage,
       pendingCall: pending,
       notice: notice,
+      pendingOperation: operation,
     );
     if (lookup != null) unawaited(_reportLookup(conversationId, lookup));
   }
@@ -187,6 +194,19 @@ class ChatController extends Notifier<ChatState> {
     } catch (_) {
       // Learning is a bonus: duplicates, limits or network errors are fine.
     }
+  }
+
+  /// The user answered the Operator question. Returns the task when he said yes.
+  String? takeOperation({required bool accepted}) {
+    final goal = state.pendingOperation;
+    if (goal == null) return null;
+    state = ChatState(
+      messages: state.messages,
+      conversationId: state.conversationId,
+      usage: state.usage,
+      notice: accepted ? null : 'ঠিক আছে, কাজটা করছি না।',
+    );
+    return accepted ? goal : null;
   }
 
   void cancelCall() {
