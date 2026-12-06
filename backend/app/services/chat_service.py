@@ -87,7 +87,7 @@ def send_message(
     turns.append(ChatTurn(role="user", content=cleaned))
 
     base_prompt = f"{DEFAULT_SYSTEM_PROMPT}\n\n{PHONE_TOOLS_PROMPT}"
-    mem_block = memory_service.build_memory_system_block(db, user_id=user.id)
+    mem_block = memory_service.build_memory_system_block(db, user_id=user.id, query=cleaned)
     system = f"{base_prompt}\n\n{mem_block}".strip() if mem_block else base_prompt
     tools_block = tool_registry.build_prompt_block(db, user)
     if tools_block:

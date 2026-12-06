@@ -12,6 +12,7 @@ const _categoryLabels = {
   'dislike': 'অপছন্দ',
   'project': 'প্রজেক্ট',
   'note': 'নোট',
+  'lesson': 'শেখানো',
 };
 
 class MemoryPage extends ConsumerStatefulWidget {

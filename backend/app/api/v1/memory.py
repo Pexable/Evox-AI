@@ -11,7 +11,7 @@ from app.services import memory_service
 
 router = APIRouter(prefix="/memories", tags=["memories"])
 
-MemoryCategory = Literal["preference", "dislike", "project", "note"]
+MemoryCategory = Literal["preference", "dislike", "project", "note", "lesson"]
 
 
 class MemoryCreateRequest(BaseModel):

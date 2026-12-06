@@ -10,6 +10,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/providers.dart';
 import '../../account/domain/account_models.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../feedback/domain/feedback_repository.dart';
 import '../domain/chat_models.dart';
 
 class ChatState {
@@ -74,6 +75,7 @@ class ChatController extends Notifier<ChatState> {
             ChatMessage(
               role: 'assistant',
               content: parsed.text.isEmpty ? 'ঠিক আছে।' : parsed.text,
+              id: reply.messageId,
             ),
         ],
         conversationId: reply.conversationId,
@@ -207,6 +209,7 @@ class ChatController extends Notifier<ChatState> {
             (m) => ChatMessage(
               role: m.role,
               content: AgentActions.strip(m.content),
+              id: m.id,
             ),
           )
           .where((m) => m.content.isNotEmpty)
@@ -216,6 +219,7 @@ class ChatController extends Notifier<ChatState> {
         conversationId: id,
         usage: state.usage,
       );
+      if (messages.any((m) => m.id != null && !m.isUser)) unawaited(_loadRatings(id));
     } on AppException catch (e) {
       state = ChatState(
         messages: state.messages,
@@ -226,6 +230,52 @@ class ChatController extends Notifier<ChatState> {
       if (e.isAuthProblem) {
         await ref.read(authControllerProvider.notifier).sessionEnded(e.message);
       }
+    }
+  }
+
+  /// Best effort: shows the earlier 👍/👎 of an old chat again.
+  Future<void> _loadRatings(int conversationId) async {
+    try {
+      final found = await ref.read(feedbackRepositoryProvider).ratings(conversationId);
+      if (state.conversationId != conversationId || found.isEmpty) return;
+      _setMessages([
+        for (final m in state.messages)
+          if (m.id != null && found.containsKey(m.id)) m.withRating(found[m.id]) else m,
+      ]);
+    } catch (_) {
+      // not important
+    }
+  }
+
+  void _setMessages(List<ChatMessage> messages) {
+    state = ChatState(
+      messages: messages,
+      conversationId: state.conversationId,
+      sending: state.sending,
+      error: state.error,
+      usage: state.usage,
+      pendingCall: state.pendingCall,
+      notice: state.notice,
+    );
+  }
+
+  /// 👍 (1) or 👎 (-1) on an answer, with an optional correction. EVOX turns a correction
+  /// into a lesson it remembers (visible in the Memory page). Throws AppException on failure.
+  Future<FeedbackResult> rate(int messageId, int rating, {String? correction}) async {
+    try {
+      final result = await ref
+          .read(feedbackRepositoryProvider)
+          .rate(messageId, rating, correction: correction);
+      _setMessages([
+        for (final m in state.messages)
+          if (m.id == messageId) m.withRating(result.rating) else m,
+      ]);
+      return result;
+    } on AppException catch (e) {
+      if (e.isAuthProblem) {
+        await ref.read(authControllerProvider.notifier).sessionEnded(e.message);
+      }
+      rethrow;
     }
   }
 

@@ -8,6 +8,8 @@ import '../features/auth/data/auth_repository_impl.dart';
 import '../features/auth/domain/auth_repository.dart';
 import '../features/chat/data/chat_repository_impl.dart';
 import '../features/chat/domain/chat_repository.dart';
+import '../features/feedback/data/feedback_repository_impl.dart';
+import '../features/feedback/domain/feedback_repository.dart';
 import '../features/memory/data/memory_repository_impl.dart';
 import '../features/mytools/data/my_tools_repository_impl.dart';
 import '../features/mytools/domain/my_tools_repository.dart';
@@ -57,6 +59,10 @@ final chatRepositoryProvider = Provider<ChatRepository>(
 
 final adminRepositoryProvider = Provider<AdminRepository>(
   (ref) => AdminRepositoryImpl(ref.watch(apiClientProvider)),
+);
+
+final feedbackRepositoryProvider = Provider<FeedbackRepository>(
+  (ref) => FeedbackRepositoryImpl(ref.watch(apiClientProvider)),
 );
 
 final myToolsRepositoryProvider = Provider<MyToolsRepository>(

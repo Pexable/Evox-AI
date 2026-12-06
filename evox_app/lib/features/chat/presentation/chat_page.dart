@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/agent/agent_runner.dart';
 import '../../../core/agent/contact_match.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/error/app_exception.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../feedback/domain/feedback_repository.dart';
 import '../../voice/presentation/voice_controller.dart';
 import '../domain/chat_models.dart';
 import 'chat_controller.dart';
@@ -77,6 +79,44 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         await ref.read(voiceControllerProvider.notifier).speak(messages.last.content);
       }
     }
+  }
+
+  /// 👍 / 👎 on an answer. A 👎 asks what the right answer would have been (optional).
+  Future<void> _rate(ChatMessage message, int rating) async {
+    String? correction;
+    if (rating < 0) {
+      correction = await showDialog<String>(
+        context: context,
+        builder: (_) => const _CorrectionDialog(),
+      );
+      if (correction == null || !mounted) return; // cancelled
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final result = await ref
+          .read(chatControllerProvider.notifier)
+          .rate(message.id!, rating, correction: correction);
+      messenger.showSnackBar(SnackBar(content: Text(_feedbackNote(result, correction))));
+    } on AppException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  String _feedbackNote(FeedbackResult result, String? correction) {
+    if (result.lessonSaved) {
+      return 'শিখে রাখলাম। Memory পেজে দেখতে বা মুছতে পারবেন।';
+    }
+    switch (result.reason) {
+      case 'learning_off':
+        return 'শেখা বন্ধ আছে, তাই শুধু রেটিং রাখলাম।';
+      case 'sensitive':
+        return 'এটা গোপন তথ্যের মতো মনে হচ্ছে, তাই মনে রাখিনি।';
+      case 'memory_full':
+        return 'মেমরি ভর্তি। Memory পেজ থেকে কিছু মুছে দিন।';
+      case 'duplicate':
+        return 'এমন কিছু আগেই শেখানো আছে।';
+    }
+    return result.rating > 0 ? 'ধন্যবাদ!' : 'রেটিং রাখলাম।';
   }
 
   String _clock(int seconds) {
@@ -185,8 +225,15 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     controller: _scroll,
                     padding: const EdgeInsets.all(12),
                     itemCount: chat.messages.length,
-                    itemBuilder: (context, index) =>
-                        _Bubble(message: chat.messages[index]),
+                    itemBuilder: (context, index) {
+                      final message = chat.messages[index];
+                      return _Bubble(
+                        message: message,
+                        onRate: message.id == null || message.isUser
+                            ? null
+                            : (rating) => _rate(message, rating),
+                      );
+                    },
                   ),
           ),
           if (chat.sending) ...[
@@ -365,10 +412,59 @@ class _CallConfirm extends StatelessWidget {
   }
 }
 
+class _CorrectionDialog extends StatefulWidget {
+  const _CorrectionDialog();
+
+  @override
+  State<_CorrectionDialog> createState() => _CorrectionDialogState();
+}
+
+class _CorrectionDialogState extends State<_CorrectionDialog> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('উত্তরটা কেমন হওয়া উচিত ছিল?'),
+      content: TextField(
+        key: const Key('correction-field'),
+        controller: _text,
+        minLines: 2,
+        maxLines: 5,
+        maxLength: 500,
+        decoration: const InputDecoration(
+          hintText: 'যেমন: ছোট করে বলো / ইংরেজি শব্দের বাংলা অর্থ আগে দাও\n(না লিখলেও চলবে)',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('বাদ দিন'),
+        ),
+        FilledButton(
+          key: const Key('correction-send'),
+          onPressed: () => Navigator.of(context).pop(_text.text),
+          child: const Text('জমা দিন'),
+        ),
+      ],
+    );
+  }
+}
+
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message});
+  const _Bubble({required this.message, this.onRate});
 
   final ChatMessage message;
+
+  /// Shown only for EVOX's saved answers: 1 = 👍, -1 = 👎.
+  final void Function(int rating)? onRate;
 
   @override
   Widget build(BuildContext context) {
@@ -385,7 +481,39 @@ class _Bubble extends StatelessWidget {
           color: isUser ? scheme.primaryContainer : scheme.secondaryContainer,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: SelectableText(message.content),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SelectableText(message.content),
+            if (onRate != null)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    key: Key('thumb-up-${message.id}'),
+                    tooltip: 'ভালো উত্তর',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
+                    onPressed: () => onRate!(1),
+                    icon: Icon(
+                      message.rating == 1 ? Icons.thumb_up : Icons.thumb_up_outlined,
+                    ),
+                  ),
+                  IconButton(
+                    key: Key('thumb-down-${message.id}'),
+                    tooltip: 'ভুল / ভালো হয়নি',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
+                    onPressed: () => onRate!(-1),
+                    icon: Icon(
+                      message.rating == -1 ? Icons.thumb_down : Icons.thumb_down_outlined,
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
