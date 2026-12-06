@@ -50,3 +50,21 @@ grep -n 'minSdk' android/app/build.gradle* || true
 
 # Offline wake-word model (optional; the app falls back if this step fails)
 bash "$(dirname "$0")/fetch_kws_model.sh"
+
+# EVOX Operator: Accessibility service (lets EVOX tap/type in Chrome when YOU ask, step by step).
+PKG_DIR=android/app/src/main/kotlin/dev/evox/evox_app
+mkdir -p "$PKG_DIR" android/app/src/main/res/xml android/app/src/main/res/values
+cp tool/android/EvoxAccessibilityService.kt "$PKG_DIR/EvoxAccessibilityService.kt"
+cp tool/android/MainActivity.kt "$PKG_DIR/MainActivity.kt"
+cp tool/android/evox_accessibility.xml android/app/src/main/res/xml/evox_accessibility.xml
+cat > android/app/src/main/res/values/evox_strings.xml <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="evox_accessibility_description">EVOX Operator: আপনি বললে স্ক্রিন পড়ে ট্যাপ ও টাইপ করে কাজ করে। পাসওয়ার্ড পড়ে না।</string>
+</resources>
+XML
+if ! grep -q 'EvoxAccessibilityService' "$MANIFEST"; then
+  sed -i 's#</application>#    <service android:name=".EvoxAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true" android:label="EVOX Operator">\n            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>\n            <meta-data android:name="android.accessibilityservice" android:resource="@xml/evox_accessibility"/>\n        </service>\n    </application>#' "$MANIFEST"
+fi
+grep -n 'EvoxAccessibilityService' "$MANIFEST"
+ls "$PKG_DIR"

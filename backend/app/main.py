@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import admin, admin_tools, feedback, my_tools, auth, chat, me, memory, tools, voice
+from app.api.v1 import admin, admin_tools, feedback, my_tools, operator, auth, chat, me, memory, tools, voice
 from app.core.config import get_settings
 from app.db import models  # noqa: F401
 from app.db.session import Base, get_db
@@ -52,6 +52,7 @@ app.include_router(admin.router, prefix=API_V1_PREFIX)
 app.include_router(admin_tools.router, prefix=API_V1_PREFIX)
 app.include_router(my_tools.router, prefix=API_V1_PREFIX)
 app.include_router(feedback.router, prefix=API_V1_PREFIX)
+app.include_router(operator.router, prefix=API_V1_PREFIX)
 
 
 @app.get("/health")

@@ -7,6 +7,7 @@ import '../../auth/presentation/auth_controller.dart';
 import '../../chat/presentation/chat_page.dart';
 import '../../handsfree/presentation/handsfree_page.dart';
 import '../../mytools/presentation/my_tools_page.dart';
+import '../../operator/presentation/operator_page.dart';
 import '../../memory/presentation/memory_page.dart';
 import '../domain/account_models.dart';
 
@@ -131,6 +132,16 @@ class HomePage extends ConsumerWidget {
                       },
                       icon: const Icon(Icons.record_voice_over),
                       label: const Text('হ্যান্ডস-ফ্রি ("Evox" বলে ডাকুন)'),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const OperatorPage()),
+                        );
+                      },
+                      icon: const Icon(Icons.smart_toy_outlined),
+                      label: const Text('EVOX Operator (ক্রোম চালানো)'),
                     ),
                     const SizedBox(height: 10),
                     OutlinedButton.icon(

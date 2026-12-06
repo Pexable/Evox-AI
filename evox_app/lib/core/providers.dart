@@ -11,6 +11,9 @@ import '../features/chat/domain/chat_repository.dart';
 import '../features/feedback/data/feedback_repository_impl.dart';
 import '../features/feedback/domain/feedback_repository.dart';
 import '../features/memory/data/memory_repository_impl.dart';
+import '../features/operator/data/operator_repository_impl.dart';
+import '../features/operator/domain/operator_repository.dart';
+import 'operator/screen_operator.dart';
 import '../features/mytools/data/my_tools_repository_impl.dart';
 import '../features/mytools/domain/my_tools_repository.dart';
 import '../features/memory/domain/memory_repository.dart';
@@ -64,6 +67,13 @@ final adminRepositoryProvider = Provider<AdminRepository>(
 final feedbackRepositoryProvider = Provider<FeedbackRepository>(
   (ref) => FeedbackRepositoryImpl(ref.watch(apiClientProvider)),
 );
+
+final operatorRepositoryProvider = Provider<OperatorRepository>(
+  (ref) => OperatorRepositoryImpl(ref.watch(apiClientProvider)),
+);
+
+final screenOperatorProvider =
+    Provider<ScreenOperator>((ref) => MethodChannelScreenOperator());
 
 final myToolsRepositoryProvider = Provider<MyToolsRepository>(
   (ref) => MyToolsRepositoryImpl(ref.watch(apiClientProvider)),
