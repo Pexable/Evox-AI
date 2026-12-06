@@ -10,6 +10,7 @@ from app.db.models import Conversation, Message, User
 from app.services import (
     audit,
     contact_tool,
+    link_reader,
     memory_service,
     prompts,
     quota_service,
@@ -97,7 +98,26 @@ def send_message(
         result = llm.generate(system, turns)
         # A server-side tool (installed by the owner) was asked for: run it, then let the AI
         # answer from the real result. One tool call per message, never a loop.
-        call = tool_registry.find_server_call_ex(db, user, result.text)
+        link = link_reader.find_call(result.text)
+        if link is not None:
+            # The user gave a link to read: the server reads the page, then the AI answers from it.
+            run = link_reader.read(link)
+            audit.log_event(
+                db, user.email, "tool.run", target="read_link", detail="ok" if run.ok else "failed"
+            )
+            follow_up = turns + [
+                ChatTurn(role="assistant", content=link_reader.strip_tags(result.text) or "..."),
+                ChatTurn(role="user", content=_tool_result_message(run)),
+            ]
+            second = llm.generate(system, follow_up)
+            result = replace(
+                second,
+                total_tokens=result.total_tokens + second.total_tokens,
+                prompt_tokens=result.prompt_tokens + second.prompt_tokens,
+                completion_tokens=result.completion_tokens + second.completion_tokens,
+                text=link_reader.strip_tags(second.text),
+            )
+        call = None if link is not None else tool_registry.find_server_call_ex(db, user, result.text)
         if call is not None:
             manifest, arg, personal = call
             run = tool_registry.run_http_tool(manifest, arg, personal=personal)

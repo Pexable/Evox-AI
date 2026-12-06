@@ -139,6 +139,13 @@ def validate_action(raw: object, nodes: list[dict]) -> tuple[dict, bool, str | N
     kind = raw["type"]
     by_id = {n["id"]: n for n in nodes}
 
+    if kind == "scroll" and raw.get("id") not in by_id:
+        # Scrolling a page needs no exact id: use the first scrollable thing on the screen.
+        first = next((n for n in nodes if n["scroll"]), None)
+        if first is not None:
+            direction = "up" if raw.get("dir") == "up" else "down"
+            return {"type": "scroll", "id": first["id"], "dir": direction}, False, None
+
     if kind in ("click", "type", "scroll"):
         node = by_id.get(raw.get("id"))
         if node is None:

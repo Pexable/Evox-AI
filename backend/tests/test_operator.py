@@ -84,3 +84,14 @@ def test_requires_login_and_limits_steps(client, make_user):
     _, h = make_user()
     r = client.post(f"{BASE}/operator/step", json={"goal": "x", "step": 41, "nodes": []}, headers=h)
     assert r.status_code == 422
+
+
+def test_scroll_without_a_valid_id_uses_the_first_scrollable_node():
+    from app.services.operator_service import sanitize_nodes, validate_action
+
+    nodes = sanitize_nodes([{"id": 5, "text": "page", "kind": "other", "scroll": True}])
+    action, confirm, _ = validate_action({"type": "scroll", "dir": "down"}, nodes)
+    assert action == {"type": "scroll", "id": 5, "dir": "down"} and confirm is False
+    # nothing scrollable on the screen: the AI is told to look again
+    none, _, _ = validate_action({"type": "scroll"}, sanitize_nodes([{"id": 1, "text": "x"}]))
+    assert none["type"] == "retry"
