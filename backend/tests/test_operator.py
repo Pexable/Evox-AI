@@ -53,12 +53,15 @@ def test_unknown_node_and_unknown_action_become_fail(client, make_user):
     assert _step(client, h, "not json at all")["action"]["type"] == "fail"
 
 
-def test_open_url_only_allows_public_https(client, make_user):
-    _, h = make_user()
-    ok = _step(client, h, _ai({"type": "open_url", "url": "https://example.com/a"}))
-    assert ok["action"]["type"] == "open_url"
+def test_open_url_only_allows_public_https():
+    # Called directly (no HTTP): five requests in one test would hit the daily quota.
+    from app.services.operator_service import validate_action
+
+    ok, _, _ = validate_action({"type": "open_url", "url": "https://example.com/a"}, [])
+    assert ok["type"] == "open_url"
     for bad in ("http://example.com", "https://127.0.0.1/x", "javascript:alert(1)", "https://localhost/"):
-        assert _step(client, h, _ai({"type": "open_url", "url": bad}))["action"]["type"] == "fail"
+        action, _, _ = validate_action({"type": "open_url", "url": bad}, [])
+        assert action["type"] == "fail", bad
 
 
 def test_password_text_is_never_sent_to_the_ai(client, make_user):
