@@ -47,3 +47,6 @@ fi
 
 grep -n 'uses-permission\|TTS_SERVICE\|RecognitionService\|usesCleartextTraffic\|ForegroundService' "$MANIFEST"
 grep -n 'minSdk' android/app/build.gradle* || true
+
+# Offline wake-word model (optional; the app falls back if this step fails)
+bash "$(dirname "$0")/fetch_kws_model.sh"

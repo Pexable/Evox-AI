@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/navigation.dart';
 import '../../../core/providers.dart';
 import '../../../core/wake/handsfree_service.dart';
+import '../../../core/wake/kws_engine.dart';
 import '../../../core/wake/wake_engine.dart';
 import '../../chat/presentation/chat_controller.dart';
 import '../../chat/presentation/chat_page.dart';
@@ -15,7 +16,7 @@ import '../../voice/presentation/voice_controller.dart';
 typedef WakeEngineFactory = WakeEngine Function();
 
 final wakeEngineFactoryProvider = Provider<WakeEngineFactory>(
-  (ref) => () => SpeechWakeEngine(),
+  (ref) => () => FallbackWakeEngine(KwsWakeEngine(), SpeechWakeEngine()),
 );
 
 final handsFreeServiceProvider =
