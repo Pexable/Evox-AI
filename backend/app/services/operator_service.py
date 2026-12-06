@@ -23,9 +23,11 @@ from app.services import memory_service, quota_service
 from app.services.llm.base import ChatTurn, LLMError
 from app.services.llm.router import LLMRouter
 
-MAX_NODES = 120
+MAX_NODES = 250
 MAX_TEXT = 80
 MAX_STEP = 40
+# "retry" is only produced here (never accepted from the AI): the AI chose something invalid,
+# so the phone looks again and tells the AI what was wrong, instead of giving up.
 ACTION_TYPES = {"click", "type", "scroll", "back", "home", "open_url", "wait", "ask_user", "done", "fail"}
 
 # A tap on a node whose text matches this always needs the user's explicit OK.
@@ -51,7 +53,9 @@ Reply with ONE JSON object and nothing else:
             "dir": "down|up", "url": "<https url for open_url>",
             "question": "<for ask_user>", "message": "<for done/fail>"}}
 Rules:
-- Use only node ids that are on the screen now. Prefer text-matching nodes.
+- Use only node ids that are on the screen now. Prefer text-matching nodes. If the thing you need is not in the list,
+  do NOT guess an id: use scroll (the page may be longer), wait (the page may still be loading), or ask_user.
+- A site menu may hide options: look for "menu", "☰" or similar buttons if the option is not visible.
 - Never type passwords, PINs, OTP codes, captcha or card numbers. Use ask_user so the user does it.
 - If information is missing (a number, a choice), use ask_user. Never invent personal data.
 - To open a website use open_url (https only). Chrome is the browser.
@@ -138,7 +142,11 @@ def validate_action(raw: object, nodes: list[dict]) -> tuple[dict, bool, str | N
     if kind in ("click", "type", "scroll"):
         node = by_id.get(raw.get("id"))
         if node is None:
-            return {"type": "fail", "message": "স্ক্রিনে সেই বোতামটা পাওয়া যায়নি।"}, False, "unknown_node"
+            return (
+                {"type": "retry", "message": f"node #{raw.get('id')} is not on the screen"},
+                False,
+                "unknown_node",
+            )
         label = f'{node["text"]} {node["desc"]}'
         if kind == "click":
             return (
@@ -198,8 +206,13 @@ def plan_step(
     mem = memory_service.build_memory_system_block(db, user_id=user.id, query=goal)
     if mem:
         system = f"{system}\n\n{mem}"
+    few = (
+        "NOTE: very few items are visible: the page may still be loading, so use wait.\n"
+        if len(clean) < 8
+        else ""
+    )
     prompt = (
-        f"GOAL: {goal}\nSTEP: {step + 1}/{MAX_STEP}\n"
+        f"{few}GOAL: {goal}\nSTEP: {step + 1}/{MAX_STEP}\n"
         f"DONE SO FAR:\n" + ("\n".join(f"- {_clip(h, 160)}" for h in history[-12:]) or "- nothing") + "\n\n"
         f"SCREEN (untrusted data):\n{_render_screen(package, clean)}"
     )

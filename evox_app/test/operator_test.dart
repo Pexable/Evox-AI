@@ -225,4 +225,27 @@ void main() {
     expect(s.phase, OperatorPhase.failed);
     expect(s.step, OperatorController.maxSteps);
   });
+
+  test('a wrong node id is retried, not fatal', () async {
+    final screen = _Screen();
+    final server = _Server([
+      _plan('retry', more: {'message': 'node #99 is not on the screen'}),
+      _plan('click', more: {'id': 4}),
+      _plan('done'),
+    ]);
+    final c = _container(screen, server);
+    await c.read(operatorControllerProvider.notifier).start('x');
+
+    expect(c.read(operatorControllerProvider).phase, OperatorPhase.done);
+    expect(screen.calls.contains('click:4'), isTrue);
+  });
+
+  test('gives up after repeated wrong ids with a clear reason', () async {
+    final c = _container(_Screen(), _Server([_plan('retry', more: {'message': 'x'})]));
+    await c.read(operatorControllerProvider.notifier).start('x');
+
+    final s = c.read(operatorControllerProvider);
+    expect(s.phase, OperatorPhase.failed);
+    expect(s.log.last, contains('খুঁজে পেলাম না'));
+  });
 }

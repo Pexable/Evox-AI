@@ -61,6 +61,7 @@ class OperatorController extends Notifier<OperatorState> {
   final _history = <String>[];
   OperatorPlan? _pending;
   bool _stop = false;
+  int _retries = 0;
 
   @override
   OperatorState build() => const OperatorState();
@@ -88,6 +89,7 @@ class OperatorController extends Notifier<OperatorState> {
     _history.clear();
     _pending = null;
     _stop = false;
+    _retries = 0;
     state = OperatorState(phase: OperatorPhase.running, goal: text);
     await screen.setOperating(true);
     // EVOX's own screen is in front: go to the home screen so the next screen is the real app.
@@ -181,12 +183,28 @@ class OperatorController extends Notifier<OperatorState> {
           case 'ask_user':
             await _pause(OperatorPhase.needsUser, plan.question);
             return;
+          case 'retry':
+            // The AI picked something that is not on the screen: look again, do not give up at once.
+            _retries++;
+            if (_retries > 3) {
+              await _finish(
+                OperatorPhase.failed,
+                'স্ক্রিনে জিনিসটা খুঁজে পেলাম না (${snap.nodes.length}টি উপাদান দেখেছি, অ্যাপ: ${snap.package})।',
+              );
+              return;
+            }
+            _history.add('INVALID: ${plan.message}. Use only ids from the SCREEN list; '
+                'otherwise scroll, wait or ask the user.');
+            _log('স্ক্রিনে ${snap.nodes.length}টি উপাদান দেখলাম, ঠিক বোতামটা পাইনি। আবার দেখছি।');
+            await Future<void>.delayed(settle);
+            continue;
         }
         if (plan.needsConfirm) {
           _pending = plan;
           await _pause(OperatorPhase.needsConfirm, 'এই ধাপে আপনার অনুমতি লাগবে: ${plan.say}');
           return;
         }
+        _retries = 0;
         await _execute(plan);
       }
     } on AppException catch (e) {
@@ -231,7 +249,8 @@ class OperatorController extends Notifier<OperatorState> {
     _history.add('${plan.type}${plan.type == 'open_url' ? ' ${plan.url}' : ''}'
         '${plan.id >= 0 && plan.type != 'open_url' ? ' #${plan.id}' : ''}: ${ok ? 'ok' : 'FAILED'}');
     if (!ok) _log('এই ধাপটা কাজ করেনি, অন্যভাবে চেষ্টা করছি।');
-    await Future<void>.delayed(settle);
+    // A web page needs longer to load than a button tap.
+    await Future<void>.delayed(plan.type == 'open_url' ? settle * 3 : settle);
   }
 
   Future<void> _finish(OperatorPhase phase, String message) async {

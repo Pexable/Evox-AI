@@ -16,7 +16,7 @@ class EvoxAccessibilityService : AccessibilityService() {
 
     companion object {
         @Volatile var instance: EvoxAccessibilityService? = null
-        const val MAX_NODES = 150
+        const val MAX_NODES = 250
     }
 
     // Nodes of the LAST snapshot, by id. A snapshot is only valid until the next one.

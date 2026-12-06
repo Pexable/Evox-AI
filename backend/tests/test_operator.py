@@ -48,7 +48,8 @@ def test_ai_cannot_type_into_a_password_field(client, make_user):
 
 def test_unknown_node_and_unknown_action_become_fail(client, make_user):
     _, h = make_user()
-    assert _step(client, h, _ai({"type": "click", "id": 99}))["action"]["type"] == "fail"
+    out = _step(client, h, _ai({"type": "click", "id": 99}))
+    assert out["action"]["type"] == "retry" and "99" in out["action"]["message"]
     assert _step(client, h, _ai({"type": "run_shell", "cmd": "rm -rf /"}))["action"]["type"] == "fail"
     assert _step(client, h, "not json at all")["action"]["type"] == "fail"
 
