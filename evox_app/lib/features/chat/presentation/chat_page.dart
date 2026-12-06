@@ -268,7 +268,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'শুনছি... ${_clock(voice.seconds)}',
+                                'শুনছি... বলুন  ${_clock(voice.seconds)}',
                                 style: theme.textTheme.titleMedium,
                               ),
                             ),

@@ -4,6 +4,10 @@ import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import 'wake_words.dart';
+
+export 'wake_words.dart';
+
 /// The result of starting the listener.
 class WakeStart {
   const WakeStart({this.problem});
@@ -22,22 +26,6 @@ abstract class WakeEngine {
   /// Stops listening and frees the microphone (needed before recording a command).
   Future<void> stop();
 }
-
-/// True when [heard] (a phrase from the phone's speech recognizer) contains the wake word.
-/// Recognizers spell "Evox" in many ways, so a list of spellings (English and Bangla) is accepted.
-bool heardWakeWord(String heard) {
-  final text = heard.toLowerCase().replaceAll(RegExp(r'[\s\-_.,!?।]'), '');
-  if (text.isEmpty) return false;
-  for (final w in _wakeSpellings) {
-    if (text.contains(w)) return true;
-  }
-  return false;
-}
-
-const _wakeSpellings = <String>[
-  'evox', 'evoks', 'evocs', 'evoxx', 'eevox', 'ivox', 'ivoks', 'ebox', 'evax',
-  'এভক্স', 'এভক্ষ', 'এভোক্স', 'ইভক্স', 'ইভক্ষ', 'ইভোক্স', 'ইভোক্ষ', 'ইভক্সি', 'ইভকস', 'এভকস', 'ইভক্',
-];
 
 /// Uses the phone's own speech recognizer (free, no account, no key; works with English and
 /// Bangla). It listens in short rounds and restarts by itself. The phone may need internet

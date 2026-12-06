@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/voice/audio_capture.dart';
+import '../../../core/wake/wake_words.dart';
 import '../../auth/presentation/auth_controller.dart';
 
 enum VoicePhase { idle, recording, transcribing }
@@ -13,12 +14,19 @@ enum VoicePhase { idle, recording, transcribing }
 /// Recordings longer than this stop by themselves and are sent.
 const maxRecordingSeconds = 60;
 
-/// Hands-free recording (after the wake word) stops by itself when you stop talking:
-/// louder than [speechDb] counts as speech, [silenceTicks] quiet checks (every 250 ms) in a row
-/// end the recording, and nothing said for [noSpeechTicks] checks cancels it.
-const speechDb = -35.0;
+/// Hands-free recording (after the wake word) stops by itself when you stop talking.
+/// The first second measures the room noise; speech means louder than noise + [speechMarginDb]
+/// (never below [minSpeechDb], never above [maxSpeechDb]). [silenceTicks] quiet checks (every
+/// 250 ms) in a row end the recording, nothing said for [noSpeechTicks] checks cancels it, and a
+/// hands-free recording never lasts longer than [autoStopMaxTicks] checks (15 s).
+const speechDb = -35.0; // used until the room noise is measured
+const speechMarginDb = 10.0;
+const minSpeechDb = -50.0;
+const maxSpeechDb = -28.0;
+const calibrationTicks = 4;
 const silenceTicks = 6;
 const noSpeechTicks = 28;
+const autoStopMaxTicks = 60;
 
 /// Anything shorter than this (16 kHz, 16-bit mono = 32000 bytes/second) is a mis-tap.
 const _minWavBytes = 6400; // 0.2 s
@@ -67,6 +75,7 @@ class VoiceController extends Notifier<VoiceState> {
   Timer? _levelTimer;
   AudioCapture? _capture;
   bool _disposed = false;
+  bool _autoStop = false;
 
   @override
   VoiceState build() {
@@ -88,6 +97,7 @@ class VoiceController extends Notifier<VoiceState> {
     await stopSpeaking();
     final AudioCapture capture = ref.read(audioCaptureProvider);
     _capture = capture;
+    _autoStop = autoStop;
     bool granted;
     try {
       granted = await capture.start();
@@ -121,9 +131,13 @@ class VoiceController extends Notifier<VoiceState> {
   }
 
   void _watchLevel(AudioCapture capture) {
+    final samples = <double>[];
+    var threshold = speechDb;
+    var calibrated = false;
     var heardSpeech = false;
     var quiet = 0;
     var waited = 0;
+    var total = 0;
     var busy = false;
     _levelTimer?.cancel();
     _levelTimer = Timer.periodic(const Duration(milliseconds: 250), (timer) async {
@@ -132,17 +146,38 @@ class VoiceController extends Notifier<VoiceState> {
       final db = await capture.level();
       busy = false;
       if (db == null || _disposed || state.phase != VoicePhase.recording) return;
-      if (db > speechDb) {
+      total++;
+      if (!calibrated) {
+        samples.add(db);
+        if (db > maxSpeechDb) heardSpeech = true; // already talking loudly
+        if (samples.length >= calibrationTicks) {
+          final floor = samples.reduce((a, b) => a < b ? a : b);
+          threshold = (floor + speechMarginDb).clamp(minSpeechDb, maxSpeechDb).toDouble();
+          calibrated = true;
+        }
+        return;
+      }
+      if (db > threshold) {
         heardSpeech = true;
         quiet = 0;
       } else if (heardSpeech) {
         if (++quiet >= silenceTicks) {
           timer.cancel();
           await finish();
+          return;
         }
       } else if (++waited >= noSpeechTicks) {
         timer.cancel();
         await cancel();
+        return;
+      }
+      if (total >= autoStopMaxTicks) {
+        timer.cancel();
+        if (heardSpeech) {
+          await finish();
+        } else {
+          await cancel();
+        }
       }
     });
   }
@@ -163,8 +198,19 @@ class VoiceController extends Notifier<VoiceState> {
         );
         return;
       }
-      final text = await ref.read(voiceRepositoryProvider).transcribe(wav);
+      var text = await ref.read(voiceRepositoryProvider).transcribe(wav);
       if (_disposed) return;
+      if (_autoStop) {
+        // Hands-free: the first word is the wake word itself, it is not part of the command.
+        text = stripWakeWord(text);
+        if (text.isEmpty) {
+          state = state.copyWith(
+            phase: VoicePhase.idle,
+            error: 'কোনো নির্দেশ শোনা যায়নি। "Evox" বলে আবার বলুন।',
+          );
+          return;
+        }
+      }
       state = state.copyWith(phase: VoicePhase.idle, transcript: text);
     } on AppException catch (e) {
       if (_disposed) return;
