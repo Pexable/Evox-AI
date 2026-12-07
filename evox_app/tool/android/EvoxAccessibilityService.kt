@@ -51,8 +51,10 @@ class EvoxAccessibilityService : AccessibilityService() {
     }
 
     /** Brings the EVOX app back in front (to ask the user a question). */
-    fun bringAppToFront(): Boolean {
+    fun bringAppToFront(wake: Boolean = false): Boolean {
         val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        // "wake" lets EVOX light the screen and show itself over the lock screen (this one launch only).
+        intent.putExtra("evox_wake", wake)
         intent.addFlags(
             android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
                 android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
@@ -256,8 +258,14 @@ class EvoxAccessibilityService : AccessibilityService() {
     private fun unlock(pin: String, log: StringBuilder) {
         val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         step(log, "১. ফোন লক ছিল: ${km.isKeyguardLocked}")
-        step(log, "২. স্ক্রিন জাগানো: ${wakeScreen()}")
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        step(log, "২ক. পদ্ধতি ক (ওয়েক-লক): ${wakeScreen()}")
         Thread.sleep(1200)
+        step(log, "২খ. ১.২ সেকেন্ড পরে স্ক্রিন চালু (isInteractive): ${pm.isInteractive}")
+        // Method B: open EVOX itself over the lock screen; this also turns the screen on.
+        step(log, "২গ. পদ্ধতি খ (EVOX-কে লক-স্ক্রিনের ওপর খোলা): ${bringAppToFront(true)}")
+        Thread.sleep(2500)
+        step(log, "২ঘ. ৩.৭ সেকেন্ড পরে স্ক্রিন চালু: ${pm.isInteractive}, লক: ${km.isKeyguardLocked}")
         if (!km.isKeyguardLocked) {
             step(log, "৩. ফোন আগে থেকেই খোলা। (লক করে আবার পরীক্ষা করুন।)")
             return

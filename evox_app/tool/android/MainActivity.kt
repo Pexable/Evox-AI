@@ -6,6 +6,25 @@ import io.flutter.plugin.common.MethodChannel
 
 /** Connects the Flutter app to EvoxAccessibilityService (channel "evox/operator"). */
 class MainActivity : FlutterActivity() {
+    /** Only a launch that EVOX itself asked for (evox_wake) may light the screen / show over the lock. */
+    private fun applyWake(intent: android.content.Intent?) {
+        val wake = intent?.getBooleanExtra("evox_wake", false) ?: false
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(wake)
+            setTurnScreenOn(wake)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        applyWake(intent)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        applyWake(intent)
+        super.onNewIntent(intent)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "evox/operator")
