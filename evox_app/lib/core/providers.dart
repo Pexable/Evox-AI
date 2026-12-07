@@ -13,6 +13,7 @@ import '../features/feedback/domain/feedback_repository.dart';
 import '../features/memory/data/memory_repository_impl.dart';
 import '../features/operator/data/operator_repository_impl.dart';
 import '../features/operator/domain/operator_repository.dart';
+import 'operator/lock_test_platform.dart';
 import 'operator/screen_operator.dart';
 import '../features/mytools/data/my_tools_repository_impl.dart';
 import '../features/mytools/domain/my_tools_repository.dart';
@@ -71,6 +72,9 @@ final feedbackRepositoryProvider = Provider<FeedbackRepository>(
 final operatorRepositoryProvider = Provider<OperatorRepository>(
   (ref) => OperatorRepositoryImpl(ref.watch(apiClientProvider)),
 );
+
+final lockTestProvider =
+    Provider<LockTestPlatform>((ref) => MethodChannelLockTest());
 
 final screenOperatorProvider =
     Provider<ScreenOperator>((ref) => MethodChannelScreenOperator());

@@ -2,7 +2,12 @@ package dev.evox.evox_app
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
+import android.graphics.Path
+import android.graphics.Rect
 import android.os.Bundle
+import android.os.PowerManager
+import android.util.DisplayMetrics
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -144,6 +149,144 @@ class EvoxAccessibilityService : AccessibilityService() {
         val action = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
         else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         return n?.performAction(action) ?: false
+    }
+
+
+    // ------------------------------------------------------------------ lock-screen test
+    @Volatile var lastUnlockLog: String = "এখনো কোনো পরীক্ষা চালানো হয়নি।"
+    @Volatile private var unlockRunning = false
+
+    /** Starts the test after [delaySeconds]. The log is kept in [lastUnlockLog]. */
+    fun startUnlockTest(delaySeconds: Int): Boolean {
+        if (unlockRunning) return false
+        val pin = PinVault.read(this) ?: return false
+        unlockRunning = true
+        lastUnlockLog = "পরীক্ষা শুরু হবে ${delaySeconds} সেকেন্ড পরে। এখন পাওয়ার বোতাম চেপে ফোন লক করুন।"
+        Thread {
+            val log = StringBuilder()
+            try {
+                Thread.sleep(delaySeconds * 1000L)
+                unlock(pin, log)
+            } catch (e: Exception) {
+                log.append("ত্রুটি: ${e.javaClass.simpleName} ${e.message}\n")
+            } finally {
+                lastUnlockLog = log.toString()
+                unlockRunning = false
+            }
+        }.start()
+        return true
+    }
+
+    private fun step(log: StringBuilder, text: String) {
+        log.append(text).append('\n')
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wakeScreen(): Boolean {
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        val wl = pm.newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+            "evox:unlock",
+        )
+        wl.acquire(15000)
+        return pm.isInteractive
+    }
+
+    private fun swipeUp(): Boolean {
+        val m = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealMetrics(m)
+        val path = Path()
+        path.moveTo(m.widthPixels / 2f, m.heightPixels * 0.85f)
+        path.lineTo(m.widthPixels / 2f, m.heightPixels * 0.25f)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var ok = false
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 350))
+            .build()
+        val sent = dispatchGesture(
+            gesture,
+            object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) { ok = true; latch.countDown() }
+                override fun onCancelled(g: GestureDescription?) { latch.countDown() }
+            },
+            null,
+        )
+        if (!sent) return false
+        latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+        return ok
+    }
+
+    /** All visible nodes of every window (also the lock screen), with their on-screen position. */
+    private fun allNodes(): List<AccessibilityNodeInfo> {
+        val out = ArrayList<AccessibilityNodeInfo>()
+        fun walk(n: AccessibilityNodeInfo?) {
+            if (n == null || out.size > 400) return
+            out.add(n)
+            for (i in 0 until n.childCount) walk(n.getChild(i))
+        }
+        for (w in windows) walk(w.root)
+        if (out.isEmpty()) walk(rootInActiveWindow)
+        return out
+    }
+
+    private fun findDigit(d: Char): AccessibilityNodeInfo? =
+        allNodes().firstOrNull {
+            val t = it.text?.toString()?.trim()
+            val c = it.contentDescription?.toString()?.trim()
+            t == d.toString() || c == d.toString()
+        }
+
+    private fun tapNode(n: AccessibilityNodeInfo): Boolean {
+        var p: AccessibilityNodeInfo? = n
+        while (p != null && !p.isClickable) p = p.parent
+        if (p != null && p.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        val r = Rect()
+        n.getBoundsInScreen(r)
+        val path = Path()
+        path.moveTo(r.exactCenterX(), r.exactCenterY())
+        return dispatchGesture(
+            GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build(),
+            null,
+            null,
+        )
+    }
+
+    /** Wakes the screen, swipes up, taps the PIN digits. Writes what happened to [log]. */
+    private fun unlock(pin: String, log: StringBuilder) {
+        val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        step(log, "১. ফোন লক ছিল: ${km.isKeyguardLocked}")
+        step(log, "২. স্ক্রিন জাগানো: ${wakeScreen()}")
+        Thread.sleep(1200)
+        if (!km.isKeyguardLocked) {
+            step(log, "৩. ফোন আগে থেকেই খোলা। (লক করে আবার পরীক্ষা করুন।)")
+            return
+        }
+        step(log, "৩. সোয়াইপ-আপ: ${swipeUp()}")
+        Thread.sleep(1500)
+        var tapped = 0
+        for (d in pin) {
+            val node = findDigit(d)
+            if (node == null) {
+                step(log, "৪. ${tapped + 1} নম্বর সংখ্যার বোতাম পাওয়া যায়নি।")
+                step(log, "লক-স্ক্রিনে যা দেখা গেছে (শুধু লেখা, PIN নয়):")
+                allNodes().filter { !it.text.isNullOrBlank() || !it.contentDescription.isNullOrBlank() }
+                    .take(30)
+                    .forEach { step(log, " - ${it.text ?: ""} | ${it.contentDescription ?: ""}") }
+                return
+            }
+            tapNode(node)
+            tapped++
+            Thread.sleep(350)
+        }
+        step(log, "৪. সংখ্যা চাপা হয়েছে: $tapped টি")
+        // Many keypads need an OK / Enter button.
+        allNodes().firstOrNull {
+            val s = (it.contentDescription ?: it.text)?.toString()?.lowercase() ?: ""
+            s == "enter" || s == "ok" || s.contains("confirm") || s.contains("ঠিক")
+        }?.let { tapNode(it); step(log, "৫. Enter/OK চাপা হয়েছে") }
+        Thread.sleep(1500)
+        step(log, "ফলাফল: ফোন এখন লক? ${km.isKeyguardLocked} (false হলে সফল)")
     }
 
     fun back(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)

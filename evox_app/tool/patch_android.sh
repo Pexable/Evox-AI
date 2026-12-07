@@ -56,6 +56,7 @@ PKG_DIR=android/app/src/main/kotlin/dev/evox/evox_app
 mkdir -p "$PKG_DIR" android/app/src/main/res/xml android/app/src/main/res/values
 cp tool/android/EvoxAccessibilityService.kt "$PKG_DIR/EvoxAccessibilityService.kt"
 cp tool/android/MainActivity.kt "$PKG_DIR/MainActivity.kt"
+cp tool/android/PinVault.kt "$PKG_DIR/PinVault.kt"
 cp tool/android/evox_accessibility.xml android/app/src/main/res/xml/evox_accessibility.xml
 cat > android/app/src/main/res/values/evox_strings.xml <<'XML'
 <?xml version="1.0" encoding="utf-8"?>

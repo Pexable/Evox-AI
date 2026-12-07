@@ -13,6 +13,20 @@ class MainActivity : FlutterActivity() {
                 val svc = EvoxAccessibilityService.instance
                 when (call.method) {
                     "isEnabled" -> result.success(svc != null)
+                    "hasPin" -> result.success(PinVault.has(this))
+                    "savePin" -> {
+                        val pin = call.argument<String>("pin") ?: ""
+                        if (pin.length in 4..8 && pin.all { it.isDigit() }) {
+                            PinVault.save(this, pin)
+                            result.success(true)
+                        } else {
+                            result.success(false)
+                        }
+                    }
+                    "deletePin" -> {
+                        PinVault.delete(this)
+                        result.success(true)
+                    }
                     "moveToBack" -> result.success(moveTaskToBack(true))
                     "openSettings" -> {
                         startActivity(
@@ -42,6 +56,10 @@ class MainActivity : FlutterActivity() {
                                 result.success(true)
                             }
                             "stopRequested" -> result.success(svc.takeStopRequest())
+                            "startUnlockTest" -> result.success(
+                                svc.startUnlockTest(call.argument<Int>("delay") ?: 20),
+                            )
+                            "unlockLog" -> result.success(svc.lastUnlockLog)
                             "bringToFront" -> result.success(svc.bringAppToFront())
                             else -> result.notImplemented()
                         }
