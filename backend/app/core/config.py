@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     # robot/devices on a trusted home network (UNIT-X).
     tools_allow_private_network: bool = False
 
+    # Robot (Muku) brain. The robot is not limited by the owner's daily chat quota; this is only
+    # the number of earlier messages kept as context for each robot.
+    robot_history_messages: int = Field(default=8, ge=1, le=50)
+
     login_max_attempts: int = Field(default=5, ge=1)
     login_window_seconds: int = Field(default=300, ge=1)
 

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EVOX AI — রোবট (Muku) ম্যানেজার</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 1rem auto; padding: 0 1rem; background: #0f172a; color: #e2e8f0; }
+  .card { background: #1e293b; padding: 1rem; border-radius: 10px; margin-bottom: 1rem; }
+  input, textarea, button { font: inherit; padding: .5rem .7rem; margin: .2rem 0; border-radius: 8px; border: 1px solid #334155; box-sizing: border-box; }
+  input, textarea { background: #0f172a; color: #f8fafc; width: 100%; }
+  textarea { min-height: 140px; font-family: ui-monospace, monospace; }
+  button { background: #3b82f6; color: #fff; border: 0; cursor: pointer; font-weight: 600; margin-right: .3rem; }
+  button.danger { background: #dc2626; } button.gray { background: #475569; }
+  .row { border-top: 1px solid #334155; padding: .6rem 0; }
+  .key { background: #020617; padding: .6rem; border-radius: 8px; word-break: break-all; font-family: ui-monospace, monospace; color: #86efac; }
+  .msg { min-height: 1.3rem; color: #fbbf24; } small { color: #94a3b8; }
+</style>
+</head>
+<body>
+<h2>🤖 রোবট ম্যানেজার</h2>
+<small>EVOX AI-র মালিকের জন্য। পাসওয়ার্ড কোথাও সেভ হয় না।</small>
+
+<div class="card">
+  <h3>১. মালিক লগইন</h3>
+  <input id="url" placeholder="সার্ভার ঠিকানা, যেমন https://evox.example.com" />
+  <input id="email" type="email" placeholder="মালিকের ইমেইল" autocomplete="username" />
+  <input id="pass" type="password" placeholder="পাসওয়ার্ড" autocomplete="current-password" />
+  <button id="login">লগইন</button>
+  <div class="msg" id="msg"></div>
+</div>
+
+<div class="card">
+  <h3>২. নতুন রোবট কী (API key)</h3>
+  <input id="rname" placeholder="রোবটের নাম, যেমন muku" />
+  <input id="rlimit" type="number" min="0" value="0" />
+  <small>প্রতি মিনিটে সর্বোচ্চ অনুরোধ। 0 = কোনো সীমা নেই (আনলিমিটেড)। রোবট নিজের কথা নিজে শুনে লুপে পড়লে খরচ ঠেকাতে 30–60 রাখতে পারেন।</small><br />
+  <button id="create">কী বানান</button>
+  <div id="newkey" hidden>
+    <p><b>এই কী শুধু এখন একবার দেখাচ্ছে।</b> কপি করে রোবটে বসান।</p>
+    <div class="key" id="keytext"></div>
+    <button id="copy" class="gray">কপি</button>
+  </div>
+  <div id="robots"></div>
+</div>
+
+<div class="card">
+  <h3>৩. ভয়েস প্যাক তালিকা</h3>
+  <small>প্রতি লাইনে একটি: <code>নম্বর | নাম | কী বলে / কখন বাজবে</code></small>
+  <textarea id="packs" placeholder="1 | হ্যালো | কেউ শুভেচ্ছা জানালে&#10;2 | ধন্যবাদ | কেউ ধন্যবাদ জানালে"></textarea>
+  <button id="loadpacks" class="gray">বর্তমান তালিকা আনুন</button>
+  <button id="savepacks">সেভ</button>
+</div>
+
+<div class="card">
+  <h3>৪. পরীক্ষা (রোবট ছাড়াই)</h3>
+  <input id="tkey" placeholder="রোবট কী (evx_dev_...)" />
+  <input id="ttext" placeholder="রোবট যা শুনেছে, যেমন: হ্যালো" />
+  <button id="test">পাঠান</button>
+  <pre id="tout"></pre>
+</div>
+
+<script>
+let token = "";
+const $ = (id) => document.getElementById(id);
+const say = (t) => { $("msg").textContent = t; };
+const base = () => $("url").value.trim().replace(/\/+$/, "") + "/api/v1";
+
+async function api(path, method, body, bearer) {
+  const res = await fetch(base() + path, {
+    method: method || "GET",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + (bearer || token) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const d = data.detail;
+    const m = typeof d === "object" && d && d.message ? d.message : JSON.stringify(d || data);
+    throw new Error(res.status + ": " + m);
+  }
+  return data;
+}
+const guard = (fn) => async () => { try { say(""); await fn(); } catch (e) { say(e.message); } };
+
+$("login").onclick = guard(async () => {
+  const res = await fetch(base() + "/auth/login", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: $("email").value.trim(), password: $("pass").value }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error("লগইন হয়নি: " + ((data.detail && data.detail.message) || res.status));
+  token = data.access_token; $("pass").value = "";
+  say("লগইন হয়েছে ✔ (৩০ মিনিট পর আবার লগইন লাগবে)");
+  await loadRobots(); await loadPacks();
+});
+
+async function loadRobots() {
+  const list = await api("/admin/robots");
+  const box = $("robots"); box.replaceChildren();
+  list.forEach((r) => {
+    const row = document.createElement("div"); row.className = "row";
+    const title = document.createElement("b"); title.textContent = r.name + (r.enabled ? "" : " (বন্ধ)");
+    const info = document.createElement("div"); info.innerHTML = "<small></small>";
+    info.firstChild.textContent = `${r.key_prefix} • ${r.requests_total} অনুরোধ • সীমা/মিনিট: ${r.rate_limit_per_minute || "নেই"} • শেষ: ${r.last_seen_at || "-"}`;
+    const mk = (label, cls, fn) => { const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls; b.onclick = guard(fn); return b; };
+    row.append(title, info,
+      mk(r.enabled ? "বন্ধ করুন" : "চালু করুন", "gray", async () => { await api("/admin/robots/" + r.id, "PATCH", { enabled: !r.enabled }); await loadRobots(); }),
+      mk("নতুন কী", "gray", async () => { if (!confirm("পুরনো কী আর চলবে না। নিশ্চিত?")) return; const n = await api("/admin/robots/" + r.id + "/rotate-key", "POST"); showKey(n.api_key); await loadRobots(); }),
+      mk("মুছুন", "danger", async () => { if (!confirm(r.name + " মুছবেন?")) return; await api("/admin/robots/" + r.id, "DELETE"); await loadRobots(); }));
+    box.append(row);
+  });
+}
+function showKey(k) { $("keytext").textContent = k; $("newkey").hidden = false; $("tkey").value = k; }
+$("create").onclick = guard(async () => {
+  const r = await api("/admin/robots", "POST", { name: $("rname").value.trim(), rate_limit_per_minute: parseInt($("rlimit").value || "0", 10) });
+  showKey(r.api_key); await loadRobots();
+});
+$("copy").onclick = guard(async () => { await navigator.clipboard.writeText($("keytext").textContent); say("কপি হয়েছে ✔"); });
+
+async function loadPacks() {
+  const list = await api("/admin/voice-packs");
+  $("packs").value = list.map((p) => `${p.number} | ${p.label} | ${p.meaning}`).join("\n");
+}
+$("loadpacks").onclick = guard(loadPacks);
+$("savepacks").onclick = guard(async () => {
+  const packs = $("packs").value.split("\n").map((l) => l.trim()).filter(Boolean).map((l, i) => {
+    const [n, label, ...rest] = l.split("|").map((x) => x.trim());
+    if (!/^\d+$/.test(n || "")) throw new Error(`লাইন ${i + 1}: শুরুতে নম্বর লিখুন`);
+    return { number: parseInt(n, 10), label: label || "", meaning: rest.join(" | ") };
+  });
+  await api("/admin/voice-packs", "PUT", { packs });
+  say("ভয়েস প্যাক সেভ হয়েছে ✔ (" + packs.length + "টি)");
+});
+
+$("test").onclick = guard(async () => {
+  const out = await api("/robot/hear", "POST", { text: $("ttext").value }, $("tkey").value.trim());
+  $("tout").textContent = JSON.stringify(out, null, 2);
+});
+</script>
+</body>
+</html>
